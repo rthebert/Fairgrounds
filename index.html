@@ -32,6 +32,19 @@ nav{position:fixed;bottom:0;background:#fffef9;border-top:1px solid var(--line);
 #nameEditor input{width:100%;margin:12px 0 6px;font-size:18px}
 #nameEditor .primary{margin:14px 0 8px}
 #nameEditor .quiet{width:100%}
+nav button:nth-last-child(2){flex-grow:1.25}
+@media(max-width:370px){nav{gap:0;padding-left:2px;padding-right:2px}nav button{font-size:10px}}
+.paddock .looks{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.looks>div{border-radius:14px;padding:12px 10px;background:#dfeee2}
+.looks>div+div{background:#f9e8d6;color:#683717}
+.looks h3{font-size:19px}
+.looks ul{margin:8px 0 0;padding-left:15px}
+.looks li{font-size:14px;line-height:1.32;margin-top:8px}
+.paddock select{width:100%;font-size:16px}
+.paddock .trait{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin:12px 0;font-size:14px}
+.trait>div{display:flex;gap:3px}
+.trait button{width:clamp(38px,11vw,48px);padding:0}
+.paddock .box p{font-size:15px}
 </style>
 <main><div id="app"></div><nav id="nav" hidden></nav></main>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -925,6 +938,7 @@ async function post(action) {
 }
 
 function go(i) {
+  if(i===(host()?5:4) && view!==i && r!==paddockRace)paddockRace=-1;
   view = i;
   render();
   window.scrollTo(0, 0);
@@ -1201,6 +1215,77 @@ function roomPanel() {
   </div>`;
 }
 
+const paddockTraits = [['Muscle tone',2],['Walking stride',3],['Alertness',2],['Composure',3]];
+let paddockRace = -1, paddockNo = 0, paddockScores = {};
+function paddockKey(){return 'paddock27:'+room+':'+state.self}
+function showPaddockRace(i,n=0){
+  paddockRace=i;
+  paddockNo=n;
+  render();
+}
+function rateHorse(j,points){
+  const id = paddockRace+'-'+paddockNo;
+  if(!paddockNo || scratched(paddockRace,paddockNo))return;
+  const row = paddockScores[id] || [null,null,null,null];
+  row[j]=row[j]===points?null:points;
+  paddockScores[id]=row;
+  try{localStorage.setItem(paddockKey(),JSON.stringify(paddockScores))}catch{say('Scores kept for this visit only')}
+  render();
+  $('rating-'+j+'-'+points)?.focus({preventScroll:true});
+}
+function paddock(){
+  if(paddockRace<0){
+    paddockRace=r;
+    try{paddockScores=JSON.parse(localStorage.getItem(paddockKey())||'{}')||{}}catch{}
+  }
+  const i=paddockRace;
+  const runners=fields[i].map(([name],k)=>({name,n:k+1})).filter(x=>!scratched(i,x.n));
+  if(!runners.some(x=>x.n===paddockNo))paddockNo=runners[0]?.n||0;
+  const scoreFor=n=>paddockScores[i+'-'+n]||[null,null,null,null];
+  const total=row=>row.reduce((sum,x)=>sum+(x||0),0);
+  const scores=scoreFor(paddockNo);
+  const ranked=runners.filter(x=>!scoreFor(x.n).includes(null)).sort((a,b)=>total(scoreFor(b.n))-total(scoreFor(a.n)));
+  const sprint=[0,1,5,7].includes(i);
+  return `<section class="paddock">
+    <div class="tag">Walking ring • Field guide</div>
+    <h2>At the paddock</h2>
+    <p>Watch each horse for a full lap. Look for energy the handler can easily control.</p>
+    <div class="looks">
+      <div><h3>Good signs</h3><ul>
+      <li>Long, even steps with a steady rhythm</li>
+      <li>Alert ears that turn toward the rider</li>
+      <li>Relaxed neck, healthy coat and defined hindquarters</li>
+      <li>A little spring when the jockey gets on</li>
+      </ul></div>
+      <div><h3>Watch closely</h3><ul>
+      <li>Short, stiff or uneven steps</li>
+      <li>Pinned ears, repeated head tossing or tail swishing</li>
+      <li>Fighting the handler or unusually sluggish</li>
+      <li>Much more sweat or foam than nearby horses</li>
+      </ul></div>
+    </div>
+    <p class="small">Compare horses in the same conditions. Heat can explain sweat, and a seasoned horse may be very calm. No single sign predicts the winner.</p>
+    <div class="box"><h3>The hoofprint trick</h3>
+      <p>Watch from the side as a horse walks straight. Where does the back hoof land compared with the front hoofprint on that same side?</p>
+      <p><b>Beyond it</b> suggests a long reach. <b>On it</b> means the feet track together. <b>Well short</b> is a reason to watch another few strides for stiffness.</p>
+      <small>Compare similar walking speeds. Build and pace affect the spacing.</small>
+    </div>
+    <h2>Family challenge</h2>
+    <p>Pick your favorite before looking at the odds. Score each horse, then compare picks with the family.</p>
+    ${strip(i,'showPaddockRace')}
+    <div class="box"><div class="tag">Race ${i+1} • ${distances[i]} • ${sprint?'Sprint':'Route'}</div>
+    <p>${sprint?'Look for powerful hindquarters and a quick, energetic walk.':'Look for a relaxed rhythm and smooth, efficient strides over this longer distance.'}</p>
+    ${paddockNo?`<label for="paddockRunner">Horse</label>
+    <select id="paddockRunner" onchange="showPaddockRace(${i},Number(this.value))">${runners.map(x=>`<option value="${x.n}" ${x.n===paddockNo?'selected':''}>#${x.n} ${esc(x.name)}</option>`).join('')}</select>
+    ${paddockTraits.map(([title,max],j)=>`<div class="trait"><b>${title}</b><div role="group" aria-label="${title}">${Array.from({length:max+1},(_,v)=>`<button id="rating-${j}-${v}" class="${scores[j]===v?'on':''}" aria-pressed="${scores[j]===v}" onclick="rateHorse(${j},${v})">${v}</button>`).join('')}</div></div>`).join('')}
+    <h3 aria-live="polite">${scores.includes(null)?scores.filter(x=>x!==null).length+' of 4 rated':total(scores)+' / 10 points'}</h3>
+    <small>Tap a score again to clear it. Scores are private on this phone and don’t affect tickets or standings.</small>`:'No active horses.'}
+    </div>
+    ${ranked.length?`<h3>Your Race ${i+1} picks</h3>${ranked.map(x=>`<div class="line between"><b>#${x.n} ${esc(x.name)}</b><b>${total(scoreFor(x.n))}/10</b></div>`).join('')}`:''}
+    <button class="primary" onclick="go(0)">Back to races</button>
+  </section>`;
+}
+
 function watchFilm() {
   return `<div class="between"><h3>The Family Derby</h3><span class="pill">5:03</span></div>
   <video id="film" playsinline controls preload="metadata" aria-label="Rail Club guide to seven play-money tickets" style="display:block;aspect-ratio:9/16;width:100%;max-height:calc(100svh - 166px - env(safe-area-inset-bottom));object-fit:contain;background:#074639;border-radius:15px;margin:10px auto" src="Rail-Club-Tutorial.mp4#t=0.1"></video>
@@ -1261,13 +1346,14 @@ function welcome() {
 
 function render() {
   if (!state || !me()) return welcome();
-  const pages = ['Races', 'Tickets', 'Board', ...(host() ? ['Results'] : []), 'Room', 'Watch'];
+  const pages = ['Races', 'Tickets', 'Board', ...(host() ? ['Results'] : []), 'Room', 'Paddock', 'Watch'];
   const icons = {
     Races: 'M5 21V3l14 4-14 5',
     Tickets: 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM14 5v14',
     Board: 'M4 20v-8h5v8m0 0V4h6v16m0 0V9h5v11',
     Results: 'M4 12l5 5L20 6',
     Room: 'M3 11l9-8 9 8v10H3zM10 21v-7h4v7',
+    Paddock: 'M6 3v8a6 6 0 0 0 12 0V3h4v8a10 10 0 0 1-20 0V3z M2 7h4m12 0h4',
     Watch: 'M4 3l16 9-16 9z'
   };
   const tab = pages[view] || 'Races';
@@ -1292,6 +1378,7 @@ function render() {
     : tab === 'Tickets' ? ticketsView()
     : tab === 'Board' ? board()
     : tab === 'Results' ? results()
+    : tab === 'Paddock' ? paddock()
     : tab === 'Watch' ? watchFilm()
     : roomPanel()
   }</div>`;
@@ -1348,7 +1435,7 @@ async function loadRoom(justCreated = false) {
 // Expose UI handlers for inline event attributes
 Object.assign(window, {
   $, go, choose, submit, cancel, post, selectRace, toggleFinish, toggleScratch,
-  joinInvite, createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, editChoice, countName, saveRacingName, refreshResults, setStake, customStake,
+  showPaddockRace, rateHorse, joinInvite, createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, editChoice, countName, saveRacingName, refreshResults, setStake, customStake,
   sortHorses, pickRace: i => { r = i; picks = []; render(); },
   pickBoardRace: i => { boardRace = i; render(); },
   setGame: g => { game = g; picks = []; legs = []; render(); },
@@ -1369,3 +1456,4 @@ if (room) loadRoom();
 else welcome();
 </script>
 </html>
+
