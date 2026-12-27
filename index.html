@@ -59,7 +59,7 @@ nav button:nth-last-child(2){flex-grow:1.25}
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
-import { getFirestore, doc, collection, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { getFirestore, doc, collection, query, where, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBIU-UNdRLnaNVerYZkZMW30Owol8HpDww",
@@ -348,6 +348,7 @@ let syncState = 'off'; // 'live' | 'sync' | 'off'
 let syncLabel = 'Connecting…';
 let pendingWrites = 0;
 let unsubs = [];
+let watchLocked=null;
 let celebration = null;
 let celebratedRaces = new Set();
 
@@ -360,7 +361,7 @@ const playerBets = uid => (state?.bets || []).filter(b => b.uid === uid);
 function saveCache() {
   if (!state || !room) return;
   try {
-    localStorage.setItem(key(), JSON.stringify(state));
+    localStorage.setItem(key(), JSON.stringify({...state,bets:state.bets.filter(b=>b.uid===state.self||selections(b).every(([i])=>locked(i)))}));
     localStorage.setItem('rail27f-last', room);
   } catch {}
 }
@@ -394,7 +395,12 @@ function decodeLeg(s) {
   return [Number(i), Number(n), g];
 }
 
-function pastPost(i) { return Date.now() >= POST_START + i * 1800000; }
+const cutoff = i => POST_START + i*1800000 - 5*60000;
+const lockTime = i => times[i].replace(/:(\d+)/,(_,m)=>':'+String(+m-5).padStart(2,'0'))+' PM CT';
+function pastPost(i) { return Date.now() >= cutoff(i); }
+function lockMessage(i){
+  return locked(i) ? 'Picks locked • See Board' : 'Picks hidden until '+lockTime(i);
+}
 // Each device merges published results with the room's live host updates.
 let feed = {}, checking = false, checked = 'Checking results…';
 function parseResults(d) {
@@ -523,7 +529,7 @@ function applyName(choice){
 function locked(i) {
   const res = raceRes(i);
   if (res?.f?.length || res?.void || res?.lock) return true;
-  if (res?.open) return false;
+
   return pastPost(i);
 }
 function officialScratch(i,n) { return !!officialOut[i]?.includes(n); }
@@ -560,6 +566,7 @@ function factor(b) {
 }
 function settle(b) {
   const list = selections(b);
+  if (b.ts && list.some(([i])=>b.ts>=cutoff(i))) return ['Refund',b.a];
   if (list.some(([i, n]) => scratched(i, n) || raceRes(i)?.void)) return ['Refund', b.a];
   let wait = false;
   for (const [j, [i, n, g]] of list.entries()) {
@@ -576,26 +583,24 @@ function pendingStake(uid) { return playerBets(uid).reduce((v, b) => v + (settle
 function totalWorth(uid) { return balance(uid) + pendingStake(uid); }
 
 function countdownText() {
-  const now = Date.now();
-  for (let i = 0; i < 8; i++) {
-    const res = raceRes(i);
-    if (res?.f?.length || res?.void) continue;
-    const post = POST_START + i * 1800000;
-    const diff = post - now;
-    if (diff > 0) {
-      const mins = Math.ceil(diff / 60000);
-      const h = Math.floor(mins / 60), m = mins % 60;
-      return `Next: Race ${i + 1} in ${h ? h + 'h ' : ''}${m}m`;
-    }
-    if (!locked(i)) return `Race ${i + 1} open (delayed post)`;
-    return `Race ${i + 1} running • awaiting finish`;
+  for (let i=0;i<fields.length;i++){
+    if(locked(i)) continue;
+    const min=Math.max(1,Math.ceil((cutoff(i)-Date.now())/60000));
+    return 'R'+(i+1)+' locks in '+(min>=60?Math.floor(min/60)+'h ':'')+(min%60)+'m • '+lockTime(i);
   }
-  return 'All 8 races complete';
+  return fields.every((_,i)=>raceRes(i)?.f?.length||raceRes(i)?.void)?'All 8 races complete':'All picks locked • See Board';
 }
-
-function updateCountdown() {
-  const el = $('countdown');
-  if (el) el.textContent = countdownText();
+let observedLocks='';
+function updateCountdown(){
+  if(!state)return;
+  const stamp=fields.map((_,i)=>Number(locked(i))).join('');
+  if(stamp!==observedLocks){
+    observedLocks=stamp;
+    if(watchLocked)watchLocked();
+    safeRender();
+  }
+  const el=$('countdown');
+  if(el)el.textContent=countdownText();
 }
 
 function setSyncStatus(mode, label) {
@@ -626,6 +631,7 @@ function checkCelebration(prevResults, nextResults) {
 }
 
 function stopListeners() {
+  watchLocked=null;
   for (const u of unsubs) { try { u(); } catch {} }
   unsubs = [];
 }
@@ -654,6 +660,7 @@ function startListeners() {
     legs = legs.filter(([i,n]) => !scratched(i,n));
     if (before > picks.length + legs.length) say("Scratched picks removed. Review your ticket.");
     checkCelebration(prevResults, combined());
+    watchLocked?.();
     if (edit >= 0 && edit < 8) {
       finish = [...(raceRes(edit)?.f || [])];
       scratch = scratchList(edit);
@@ -683,30 +690,39 @@ function startListeners() {
     setSyncStatus('off', 'Offline');
   }));
 
-  unsubs.push(onSnapshot(betsRef, (snap) => {
-    const list = [];
-    snap.forEach(docSnap => {
-      const b = docSnap.data();
-      list.push({
-        id: docSnap.id,
-        uid: b.uid,
-        i: b.i,
-        g: b.g,
-        a: b.a,
-        p: b.p || [],
-        l: (b.l || []).map(decodeLeg),
-        ts: b.createdAt?.toMillis?.() || 0
+  // Listen to our own tickets and add shared queries only as races close.
+  const batches=new Map();
+  function listen(key,filter){
+    if(batches.has(key))return;
+    batches.set(key,[]);
+    unsubs.push(onSnapshot(query(betsRef,filter),snap=>{
+      const rows=[];
+      snap.forEach(d=>{
+        const b=d.data();
+        const row={id:d.id,uid:b.uid,i:b.i,g:b.g,a:b.a,p:b.p||[],l:(b.l||[]).map(decodeLeg),ts:b.createdAt?.toMillis?.()||0};
+        if(key==='mine' || (row.uid!==state.self && (row.g==='Parlay' ? key.startsWith('legs') : key.startsWith('race'))))rows.push(row);
       });
-    });
-    list.sort((a, b) => a.ts - b.ts);
-    state.bets = list;
-    saveCache();
-    setSyncStatus('live', 'Live');
-    safeRender();
-  }, (err) => {
-    handleFirestoreError(err, 'list', `rooms/${room}/bets`);
-    setSyncStatus('off', 'Offline');
-  }));
+      batches.set(key,rows);
+      const seen=new Map();
+      for(const group of batches.values())for(const b of group)seen.set(b.id,b);
+      state.bets=[...seen.values()].sort((a,b)=>a.ts-b.ts);
+      saveCache();
+      setSyncStatus('live','Live');
+      safeRender();
+    },err=>{
+      handleFirestoreError(err,'list','rooms/'+room+'/bets');
+      setSyncStatus('off','Tickets offline');
+    }));
+  }
+  listen('mine',where('uid','==',state.self));
+  watchLocked=()=>fields.forEach((field,i)=>{
+    if(!locked(i))return;
+    listen('race'+i,where('i','==',i));
+    // A parlay's i is the race on screen at submission, possibly a different leg.
+    const keys=field.flatMap((_,j)=>['Win','Place','Show'].map(g=>encodeLeg([i,j+1,g])));
+    listen('legs'+i,where('l','array-contains-any',keys));
+  });
+  watchLocked();
 }
 
 function safeRender() {
@@ -815,13 +831,14 @@ async function renameSelf(rawName) {
 
 async function submit() {
   const b = makeBet();
+  if (selections(b).some(([i])=>locked(i)))return say('Picks have locked for this race');
   if (!Number.isInteger(stake) || !valid(b) || !openBet(b) || b.a > balance(state.self)) {
     return say('Check your picks, stake and remaining balance');
   }
   const betId = hexId();
   const payload = {
     uid: state.self,
-    i: b.i,
+    i: b.g === 'Parlay' ? b.l[0][0] : b.i,
     g: b.g,
     a: b.a,
     p: b.p,
@@ -837,7 +854,7 @@ async function submit() {
     boardRace = r;
     picks = [];
     legs = [];
-    say('Ticket live • ' + money(b.a) + ' in play');
+    say('Ticket saved • ' + money(b.a) + ' in play');
     go(1);
   } catch (err) {
     handleFirestoreError(err, 'create', `rooms/${room}/bets/${betId}`);
@@ -885,17 +902,11 @@ async function post(action) {
   let next = { ...prev };
 
   if (action === 'lock') {
-    if (locked(edit)) {
-      const msg = prev.void
-        ? 'Undo void and reopen Race ' + (edit + 1) + ' for picks?'
-        : prev.f.length
-          ? 'Clear official finish and reopen Race ' + (edit + 1) + '?'
-          : 'Reopen Race ' + (edit + 1) + ' for picks (delayed post)?';
-      if (!confirm(msg)) return;
-      next = { f: [], s: prev.s, void: false, lock: false, open: true };
-    } else {
-      next = { f: [], s: prev.s, void: false, lock: true, open: false };
-    }
+    if(locked(edit)){
+      if(!prev.void&&!prev.f.length)return say('Revealed picks stay locked');
+      if(!confirm('Clear the result and keep picks locked?'))return;
+    }else if(!confirm('Close picks and reveal Race '+(edit+1)+' now? This cannot be reopened.'))return;
+    next={f:[],s:prev.s,void:false,lock:true,open:false};
   }
   if (action === 'void') {
     if (!confirm('Void Race ' + (edit + 1) + ' and refund all affected tickets?')) return;
@@ -967,7 +978,7 @@ function choose(n) {
 function strip(current, fnName) {
   return '<div class="scroll" id="strip">' + fields.map((_, i) => {
     const res = raceRes(i);
-    const lbl = res?.void ? 'Void' : res?.f?.length ? 'Final' : locked(i) ? 'Closed' : res?.open && pastPost(i) ? 'Open' : times[i] + ' PM';
+    const lbl = res?.void ? 'Void' : res?.f?.length ? 'Final' : locked(i) ? 'Closed' : times[i] + ' PM';
     return `<button class="${i === current ? 'on' : ''}" onclick="${fnName}(${i})">R${i + 1}<small>${lbl}</small></button>`;
   }).join('') + '</div>';
 }
@@ -1004,8 +1015,10 @@ function customStake() {
 }
 
 function fansForHorse(raceIdx, horseNum) {
+  if(!locked(raceIdx))return [];
   const names = new Set();
   for (const b of state.bets || []) {
+    if (b.ts && selections(b).some(([i])=>b.ts>=cutoff(i))) continue;
     if (selections(b).some(([i, n]) => i === raceIdx && n === horseNum)) {
       const pName = state.players[b.uid]?.name;
       if (pName) names.add(pName);
@@ -1045,7 +1058,8 @@ function races() {
 
   return strip(r, 'pickRace') +
     `<div class="between"><span class="tag">Race ${r + 1} / 8 • ${times[r]} PM CT</span><span class="pill">${[2, 4, 6].includes(r) ? 'Turf' : 'Dirt'} · $${purses[r]}k</span></div>
-    <h2>${kinds[r]}</h2><small>${distances[r]} · ${fields[r].length - scratchList(r).length} runners${scratchList(r).length ? " · " + scratchList(r).length + " scratched" : ""} · Morning line</small>
+    <h2>${kinds[r]}</h2>
+    <div style="margin:8px 0"><b class="pill">${lockMessage(r)}</b></div><small>${distances[r]} · ${fields[r].length - scratchList(r).length} runners${scratchList(r).length ? " · " + scratchList(r).length + " scratched" : ""} · Morning line</small>
     ${locked(r) ? '<div class="slip"><b>' + (res?.void ? 'Race void • stakes refunded' : f.length ? 'Official finish' : 'Picks closed • Awaiting results') + '</b>' + f.map((n, i) => '<p>' + ['1st', '2nd', '3rd'][i] + ' ' + num(n) + ' ' + horse(r, n) + '</p>').join('') + '</div>' : ''}
     ${!locked(r) || par ? `<div class="spacer"></div><div class="grid">${Object.keys(games).map(g => `<button class="${game === g ? 'on' : ''}" style="${g === 'Parlay' ? 'grid-column:span 3' : ''}" onclick="setGame('${g}')">${g}</button>`).join('')}</div>
     <p class="small">${games[game]}. ${promptText}</p>
@@ -1068,7 +1082,7 @@ function races() {
     <p class="mini">${describe(b) || 'No selections yet'}</p>
     ${par ? legs.map(([i]) => `<button class="quiet" onclick="dropLeg(${i})">R${i + 1} ×</button>`).join(' ') : ''}
     ${stakePicker()}<p id="quote"></p><button class="primary" id="bet" onclick="submit()">Submit ticket</button></div>` : ''}
-    <small>Play money only • Fixed game odds. Check track screens for late changes. Picks lock at post time unless the host extends a delayed race.</small>`;
+    <small>Play money only • Fixed game odds. Check track screens for late changes. Picks close five minutes before scheduled post. Each parlay leg appears as its race locks.</small>`;
 }
 
 function quote() {
@@ -1109,7 +1123,7 @@ function board() {
   const people = Object.entries(state.players).sort((a, b) => {
     const d = totalWorth(b[0]) - totalWorth(a[0]);
     if (d !== 0) return d;
-    return balance(b[0]) - balance(a[0]);
+    return a[0].localeCompare(b[0]);
   });
   const focus = boardRace === -1 ? r : boardRace;
   const finishOrder = raceRes(focus)?.f || [];
@@ -1122,15 +1136,20 @@ function board() {
     const rankLabel = (isTie ? 'T-' : '') + rank;
     const bets = playerBets(uid);
     const hits = bets.filter(b => settle(b)[0] === 'Won').length;
-    const held = pendingStake(uid);
-    const cash = balance(uid);
-    return `<div class="line between"><div class="name"><b>${rankLabel}. ${esc(p.name)}${uid === state.self ? ' · You' : ''}</b><small>${hits} won · ${money(cash)} cash${held ? ' · ' + money(held) + ' in play' : ''}</small></div><b>${money(worth)}</b></div>`;
+
+    return `<div class="line between"><div class="name"><b>${rankLabel}. ${esc(p.name)}${uid === state.self ? ' · You' : ''}</b><small>${hits} won</small></div><b>${money(worth)}</b></div>`;
   }).join('');
 
-  const picksByPlayer = people.map(([uid, p]) => {
+  const picksByPlayer = !locked(focus)
+    ? `<div class="box"><b>${lockMessage(focus)}</b><p class="small">Your own picks are in Tickets. Everyone’s picks appear here automatically when this race locks.</p></div>`
+    : people.map(([uid, p]) => {
     const entries = playerBets(uid).filter(b => selections(b).some(([i]) => i === focus));
     return `<div class="line"><b class="name">${esc(p.name)}</b>${entries.map(b => {
       const [s, v] = settle(b);
+      if(b.g==='Parlay' && selections(b).some(([i])=>!locked(i))){
+        const visible=selections(b).filter(([i])=>locked(i));
+        return `<div class="box receipt"><strong>Parlay · ${money(b.a)}</strong><p class="small">${describe({...b,l:visible})}</p><small>Other picks hidden until their races lock</small></div>`;
+      }
       return `<div class="box receipt"><div class="between"><strong>${b.g} · ${money(b.a)}</strong><span class="pill">${s}</span></div><p class="small">${describe(b)}</p><small>${s === 'Pending' ? 'Potential ' + money(Math.round(factor(b) * b.a)) : 'Returned ' + money(v)}</small></div>`;
     }).join('') || '<small>No picks for Race ' + (focus + 1) + ' yet</small>'}</div>`;
   }).join('');
@@ -1166,17 +1185,10 @@ function results() {
   const res = raceRes(edit);
   const isLocked = locked(edit);
   if(feed[edit]?.f.length || feed[edit]?.void) return '<h2>Race desk</h2>'+strip(edit,'selectRace')+'<div class="box">Published result • '+(feed[edit].void?'Void':feed[edit].f.map(num).join(' → '))+'</div>';
-  const lockLabel = res?.void
-    ? 'Undo void & reopen'
-    : res?.f?.length
-      ? 'Clear finish'
-      : isLocked
-        ? 'Reopen picks (delayed)'
-        : 'Close picks';
-
-  return `<h2>Race desk</h2><p class="small">Updates sync live to every phone immediately. Tap the official top three in order and save, or reopen a delayed race anytime.</p>` +
+  const lockLabel = res?.void || res?.f?.length ? 'Clear result' : isLocked ? 'Locked' : 'Close early';
+  return `<h2>Race desk</h2><p class="small">Updates sync live to every phone immediately. Tap the official top three in order and save, or close a race early. Revealed picks stay locked.</p>` +
     strip(edit, 'selectRace') +
-    `<div class="between"><h3>Race ${edit + 1} · ${times[edit]} PM</h3><button class="quiet" onclick="post('lock')">${lockLabel}</button></div>
+    `<div class="between"><h3>Race ${edit + 1} · ${times[edit]} PM</h3><button class="quiet" onclick="post('lock')" ${lockLabel==='Locked'?'disabled':''}>${lockLabel}</button></div>
     <p>${finish.map((n, j) => ['1st', '2nd', '3rd'][j] + ' ' + num(n)).join('  ') || 'Tap the winner first'}</p>
     ${fields[edit].map(([h], j) => `<div class="between line"><button class="horse ${finish.includes(j + 1) ? 'selected' : ''}" ${scratch.includes(j + 1) ? 'disabled' : ''} onclick="toggleFinish(${j + 1})">${num(j + 1)}<span>${h}</span>${finish.includes(j + 1) ? '#' + (finish.indexOf(j + 1) + 1) : ''}</button><button class="quiet ${scratch.includes(j + 1) ? 'on' : ''}" ${confirmedOut(edit,j+1) || finish.includes(j + 1) ? 'disabled' : ''} onclick="toggleScratch(${j + 1})">${confirmedOut(edit,j+1) ? 'Scratched' : scratch.includes(j + 1) ? 'Undo' : 'Scratch'}</button></div>`).join('')}
     <p><button class="primary" onclick="post('finish')" ${finish.length !== 3 ? 'disabled' : ''}>Save official finish</button></p>
@@ -1207,7 +1219,7 @@ function roomPanel() {
   <div class="box">
     <h3>How to play</h3>
     <p>Each phone starts with $100 in fictional credits. Highest total bankroll after Race 8 wins. No real bets or payouts.</p>
-    <p>Choose a race, ticket type, horse and stake. For parlays, pick Win, Place or Show before tapping a horse in each race. Cancel any ticket while its races are still open.</p>
+    <p>Choose a race, ticket type, horse and stake. For parlays, pick Win, Place or Show before tapping a horse in each race. Picks stay hidden on the board until five minutes before scheduled post or an early host lock. Cancel before the first leg locks. Each parlay leg is revealed separately.</p>
     <h3>Game payouts</h3>
     <p>At 6–1 a $2 win returns $14 including stake. Place uses half the profit odds and show uses a third. Exactas, trifectas and parlays multiply each pick’s return factor. Quinellas halve the exacta return. Rounded to cents.</p>
     <p>Official results are checked hourly starting at 12:55 PM CT. Phones refresh each minute. The host can post earlier in Results. Published results take priority. Scratched horses or void races refund the full ticket.</p>
@@ -1321,7 +1333,7 @@ function welcome() {
   const last = /^[a-f0-9]{16}$/.test(saved) ? saved : '';
   $('nav').hidden = true;
   $('nav').style.display = 'none';
-  $('app').innerHTML = `<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">Race notes • v5</span></div><h1>Rail Club</h1></header>${art}
+  $('app').innerHTML = `<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">Private picks • v8</span></div><h1>Rail Club</h1></header>${art}
   <div class="welcome">
     <div class="tag">Fair Grounds • 8 races • First post 12:45 PM CT</div>
     <h2>${room ? 'Join the family.' : 'A day at the races.'}</h2>
@@ -1408,7 +1420,7 @@ async function loadRoom(justCreated = false) {
   const cached = JSON.parse(localStorage.getItem(key()) || 'null');
   if (!state && cached) state = cached;
   if (!state) return welcome();
-
+  state.bets=state.bets.filter(b=>b.uid===state.self||selections(b).every(([i])=>locked(i)));
   feed = state.published || {};
   refreshResults();
   const next = fields.findIndex((_, i) => !locked(i));
@@ -1448,7 +1460,8 @@ Object.assign(window, {
 
 setInterval(()=>{if(!document.hidden)refreshResults()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshResults()});
-setInterval(updateCountdown, 15000);
+setInterval(updateCountdown,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateCountdown()});
 window.addEventListener('hashchange', () => location.reload());
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 
@@ -1456,4 +1469,3 @@ if (room) loadRoom();
 else welcome();
 </script>
 </html>
-
