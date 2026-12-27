@@ -19,6 +19,13 @@ nav{position:fixed;bottom:0;background:#fffef9;border-top:1px solid var(--line);
 .countdown{font-size:12px;font-weight:700;color:var(--gold);margin-top:4px}
 .tabs-sm{display:flex;gap:6px;margin:10px 0}.tabs-sm button{flex:1;min-height:36px;padding:6px;font-size:13px}
 .link-btn{background:none;border:none;text-decoration:underline;font-size:14px;min-height:34px;padding:4px 6px}
+.horses .horse{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 10px}
+.horses .angle{grid-column:2/-1;color:#38584e;font-size:13px;font-weight:450;line-height:1.4}
+.horses .horse.out:disabled{background:#eeefec;color:#626864;filter:grayscale(1);opacity:1;box-shadow:none}
+.horses .out .runner{text-decoration:line-through}
+.horses .out .odds{font:800 11px system-ui;letter-spacing:.04em;background:#d9dcd9;border-radius:6px;padding:5px}
+.horses .out .angle{color:#555}
+.horses .horse:disabled:not(.out){opacity:.8}
 </style>
 <main><div id="app"></div><nav id="nav" hidden></nav></main>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -65,6 +72,71 @@ const fields = [
   [["Obelus","Sheehy D",4],["Out for Vengance","Hernandez C J",20],["Royal's Pride (GB)","Ortiz J L",2.5],["Prince of Grace","Pedroza M Jr",3.5],["Provider","Hernandez B J Jr",5],["Constitute","Concepcion A",8],["Cash Alley","Loveberry J",4]],
   [["Hot Diggity Dog","Murray E M",8],["Special Rey","Pedroza M Jr",12],["Favtastic","Castillo I",4.5],["New Chief","Graham J",3.5],["Tommys Summer Day","Talamo J",12],["Countless","Saez G",5],["So Well Paynted","Sheehy D",4],["Fast Torrent","Nieves E",20],["Guru","Vives S",5]]
 ];
+// Fair Grounds, Dec 27, 2026. Equibase scratches as of 9:29 AM CT.
+const officialOut = {0:[4],1:[3,6],4:[9],7:[1]};
+const raceNotes = {
+  "Instagrand Slamm": "The rail saves ground after five months to mature since her debut.",
+  "Spitfire Cat": "Murray rode her to second at Delta. She faces easier company today.",
+  "Shelliehasmoney": "Early speed and a five-pound apprentice allowance could help her hold on.",
+  "My Mardi Gras Girl": "Veterinary scratch",
+  "Polk Salad Annie": "A first-time starter facing other maidens could surprise on debut.",
+  "Favolishous": "Her best speed figure stands out, and she drops into easier company.",
+  "Seize the Queen": "She ran fourth after a layoff. Today’s shorter sprint may help.",
+  "We Miss Arlington": "Seven wins at this distance. Nieves got second despite a wide trip last time.",
+  "Bavaria Road": "He returns rested after facing tough competition at Oaklawn.",
+  "Concentration": "Veterinary scratch",
+  "Secured Lender": "He finished a close fourth at Churchill over today’s distance.",
+  "Smart Joker": "Saez led early here last time. Less pressure could get him home.",
+  "Highly Flammable": "Veterinary scratch",
+  "Peso in My Pocket": "Williams missed by just a length here at this distance last time.",
+  "Balmorhea": "She’s won after a layoff before. The inside draw saves ground.",
+  "Start Singing": "A previous runner-up on this turf course, she returns well rested.",
+  "Classy'n Connected": "Hernandez is back aboard after riding her to victory at Churchill.",
+  "Its Satisfactual": "Williams gets a shorter trip after finishing five lengths back here.",
+  "Cincy's Anna": "Pedroza already has a Fair Grounds win aboard her.",
+  "Purring": "A proven turf winner who could pass tired leaders late.",
+  "Rosie's Angus": "She led before finishing just two lengths back. Today’s trip is shorter.",
+  "Broadway Star": "Murray can use her early speed from the inside to save ground.",
+  "Wosiemaks": "Pedroza missed by barely a length over this same mile last time.",
+  "Nicely Unified": "She led early here. Five pounds less with an apprentice could help.",
+  "Roseigh All Day": "Williams is back after guiding her to a narrow win at Louisiana Downs.",
+  "Chapellete": "Two straight seconds, including a rally from last to miss by a length here.",
+  "Kinsley Grace": "A previous local winner who improved to fourth at Louisiana Downs.",
+  "Sweet Aurora G": "Vives brought her from last to win by nearly seven lengths here.",
+  "Mo Diva": "She’s won going farther here and was a close third two starts ago.",
+  "Franz Josef": "Pedroza nearly led all the way last time. Now he gets the rail.",
+  "Funnyflame": "Talamo has early speed to work with and a recent Delta win to build on.",
+  "Systemic Change": "A Churchill mile winner who could benefit if the leaders go too fast.",
+  "Steady On": "Magnon knows his early speed. He’s already won over this turf course.",
+  "Victorious Vanda": "A win over a longer turf course shows he has stamina to spare.",
+  "Sabi": "Won by six two starts ago and could improve after a comeback run.",
+  "Awesome Ruta": "Unbeaten in two tries at this turf distance, including a win with Concepcion.",
+  "E Lion": "Ortiz takes over after a late rally left him three lengths short here.",
+  "Gallo de Fuego (MTO)": "Main-track only • race stays on turf",
+  "Mo Touring": "Second here over a mile. Vives gets a shorter trip to work with.",
+  "Mescat": "Two wins in five tries at six furlongs make this a good fit.",
+  "Leslie's Mojeaux": "Her runner-up effort at Lone Star produced the field’s standout speed figure.",
+  "No What Ifs": "Loveberry stays aboard after facing tougher fields at Keeneland and Churchill.",
+  "Sugah Down": "She’s shown early speed over a mile. Now she only needs six furlongs.",
+  "Tia Lupe": "Four straight top-two finishes, including a win in a close sprint.",
+  "Shesabeast": "Hernandez won on her two starts back and gets a weight allowance.",
+  "Obelus": "Second on this turf course before, with the shortest route from the rail.",
+  "Out for Vengance": "A fresh start on grass after a long break offers a chance to improve.",
+  "Royal's Pride (GB)": "Missed by a neck here. Ortiz takes over after a sharp workout.",
+  "Prince of Grace": "Pedroza guided him to third behind Royal’s Pride in just his second start.",
+  "Provider": "Already a runner-up at this turf distance at Ellis Park.",
+  "Constitute": "A first-time starter by Constitution brings untested potential to this field.",
+  "Cash Alley": "Three straight fourths. Loveberry could catch the leaders if they tire.",
+  "Hot Diggity Dog": "Veterinary scratch",
+  "Special Rey": "Improved from eighth to third when Pedroza took over.",
+  "Favtastic": "Castillo rallied from last to fourth on debut. The extra furlong could help.",
+  "New Chief": "Returns to the distance where Graham rode him to third, facing easier rivals.",
+  "Tommys Summer Day": "Talamo gets a shorter sprint for the horse’s second start.",
+  "Countless": "Saez rode him to second here after a big improvement in early speed.",
+  "So Well Paynted": "This debut runner by Paynter faces rivals still chasing a first win.",
+  "Fast Torrent": "Showed early speed here but needs to sustain it much longer today.",
+  "Guru": "Rallied from last to second here. Vives could benefit from a fast pace."
+};
 const kinds = ['Maiden claiming','Claiming','Claiming','Claiming','Starter allowance','Claiming','Maiden special weight','Maiden claiming'];
 const distances = ['5½ furlongs','6 furlongs','7½ furlongs','1 mile','1 1/16 miles','6 furlongs','1 1/16 miles','6 furlongs'];
 const purses = [14,17,24,14,35,22,52,18];
@@ -303,7 +375,9 @@ function locked(i) {
   if (res?.open) return false;
   return pastPost(i);
 }
-function scratched(i, n) { return !!raceRes(i)?.s?.includes(n); }
+function officialScratch(i,n) { return !!officialOut[i]?.includes(n); }
+function scratchList(i) { return [...new Set([...(officialOut[i] || []), ...(raceRes(i)?.s || [])])]; }
+function scratched(i, n) { return officialScratch(i,n) || !!raceRes(i)?.s?.includes(n); }
 function horse(i, n) { return fields[i][n - 1][0]; }
 
 function makeBet() {
@@ -423,10 +497,14 @@ function startListeners() {
     state.owner = d.owner;
     state.rev = d.rev || 0;
     state.results = d.results || {};
+    const before = picks.length + legs.length;
+    picks = picks.filter(n => !scratched(r,n));
+    legs = legs.filter(([i,n]) => !scratched(i,n));
+    if (before > picks.length + legs.length) say("Scratched picks removed. Review your ticket.");
     checkCelebration(prevResults, state.results);
     if (edit >= 0 && edit < 8) {
       finish = [...(raceRes(edit)?.f || [])];
-      scratch = [...(raceRes(edit)?.s || [])];
+      scratch = scratchList(edit);
     }
     saveCache();
     setSyncStatus('live', 'Live');
@@ -674,10 +752,12 @@ async function post(action) {
     next.s = [...scratch];
   }
   if (action === 'finish') {
+    if (finish.some(n => scratch.includes(n) || officialScratch(edit,n))) return say('Remove scratched finishers');
     if (finish.length !== 3 || !confirm('Race ' + (edit + 1) + ' finish: ' + finish.join(' → ') + '. Settle all tickets?')) return;
     next = { f: [...finish], s: [...scratch], void: false, lock: true, open: false };
   }
 
+  next.s = [...new Set([...(officialOut[edit] || []), ...next.s])];
   const nextResults = {};
   for (let i = 0; i < 8; i++) {
     const rk = String(i);
@@ -712,6 +792,7 @@ function go(i) {
 }
 
 function choose(n) {
+  if (scratched(r,n) || locked(r)) return;
   if (game === 'Parlay') {
     legs = legs.filter(([i]) => i !== r);
     legs.push([r, n, legType]);
@@ -793,7 +874,7 @@ function races() {
 
   return strip(r, 'pickRace') +
     `<div class="between"><span class="tag">Race ${r + 1} / 8 • ${times[r]} PM CT</span><span class="pill">${[2, 4, 6].includes(r) ? 'Turf' : 'Dirt'} · $${purses[r]}k</span></div>
-    <h2>${kinds[r]}</h2><small>${distances[r]} · ${fields[r].length} entries · Morning line</small>
+    <h2>${kinds[r]}</h2><small>${distances[r]} · ${fields[r].length - scratchList(r).length} runners${scratchList(r).length ? " · " + scratchList(r).length + " scratched" : ""} · Morning line</small>
     ${locked(r) ? '<div class="slip"><b>' + (res?.void ? 'Race void • stakes refunded' : f.length ? 'Official finish' : 'Picks closed • Awaiting results') + '</b>' + f.map((n, i) => '<p>' + ['1st', '2nd', '3rd'][i] + ' ' + num(n) + ' ' + horse(r, n) + '</p>').join('') + '</div>' : ''}
     ${!locked(r) || par ? `<div class="spacer"></div><div class="grid">${Object.keys(games).map(g => `<button class="${game === g ? 'on' : ''}" style="${g === 'Parlay' ? 'grid-column:span 3' : ''}" onclick="setGame('${g}')">${g}</button>`).join('')}</div>
     <p class="small">${games[game]}. ${promptText}</p>
@@ -802,8 +883,10 @@ function races() {
       const n = idx + 1;
       const sel = par ? legs.find(x => x[0] === r && x[1] === n)?.[2] : picks.indexOf(n) + 1;
       const pickTag = sel ? (par ? sel : game === 'Quinella' ? 'Picked' : ['Exacta', 'Trifecta'].includes(game) ? 'Pick #' + sel : 'Picked') : '';
-      const fans = fansForHorse(r, n);
-      return `<button class="horse ${sel ? 'selected' : ''}" ${locked(r) || scratched(r, n) ? 'disabled' : ''} onclick="choose(${n})">${num(n)}<span>${name}<small>${j}${pickTag ? ' <b class="picked">· ✓ ' + pickTag + '</b>' : ''}</small>${fans.length ? '<div class="fans">' + fans.map(fn => `<span class="fan">${esc(fn)}</span>`).join('') + '</div>' : ''}</span><span class="odds">${scratched(r, n) ? 'SCR' : odds(o)}</span></button>`;
+      const out = scratched(r,n);
+      const note = out && !officialScratch(r,n) ? 'Withdrawn from this race' : raceNotes[name];
+      const fans = out ? [] : fansForHorse(r, n);
+      return `<button class="horse ${out ? 'out' : sel ? 'selected' : ''}" ${locked(r) || out ? 'disabled' : ''} onclick="choose(${n})">${num(n)}<span><span class="runner">${name}</span><small>${j}${!out && pickTag ? ' <b class="picked">· ✓ ' + pickTag + '</b>' : ''}</small>${fans.length ? '<div class="fans">' + fans.map(fn => `<span class="fan">${esc(fn)}</span>`).join('') + '</div>' : ''}</span><span class="odds">${out ? 'SCRATCHED' : odds(o)}</span><span class="angle">${esc(note)}</span></button>`;
     }).join('')}</div>
     ${(!locked(r) || par) ? `<div class="slip"><div class="between"><h3>${game} ticket</h3><button class="quiet" onclick="clearPicks()">Clear</button></div>
     <p class="mini">${describe(b) || 'No selections yet'}</p>
@@ -885,17 +968,19 @@ function board() {
 function selectRace(i) {
   edit = i;
   finish = [...(raceRes(i)?.f || [])];
-  scratch = [...(raceRes(i)?.s || [])];
+  scratch = scratchList(i);
   render();
 }
 
 function toggleFinish(n) {
+  if (scratch.includes(n)) return;
   if (finish.includes(n)) finish = finish.filter(x => x !== n);
   else if (finish.length < 3) finish.push(n);
   else return say('Remove a finisher first');
   render();
 }
 function toggleScratch(n) {
+  if (officialScratch(edit,n) || finish.includes(n)) return;
   if (scratch.includes(n)) scratch = scratch.filter(x => x !== n);
   else scratch.push(n);
   render();
@@ -916,7 +1001,7 @@ function results() {
     strip(edit, 'selectRace') +
     `<div class="between"><h3>Race ${edit + 1} · ${times[edit]} PM</h3><button class="quiet" onclick="post('lock')">${lockLabel}</button></div>
     <p>${finish.map((n, j) => ['1st', '2nd', '3rd'][j] + ' ' + num(n)).join('  ') || 'Tap the winner first'}</p>
-    ${fields[edit].map(([h], j) => `<div class="between line"><button class="horse ${finish.includes(j + 1) ? 'selected' : ''}" ${scratch.includes(j + 1) ? 'disabled' : ''} onclick="toggleFinish(${j + 1})">${num(j + 1)}<span>${h}</span>${finish.includes(j + 1) ? '#' + (finish.indexOf(j + 1) + 1) : ''}</button><button class="quiet ${scratch.includes(j + 1) ? 'on' : ''}" ${finish.includes(j + 1) ? 'disabled' : ''} onclick="toggleScratch(${j + 1})">${scratch.includes(j + 1) ? 'Undo' : 'Scratch'}</button></div>`).join('')}
+    ${fields[edit].map(([h], j) => `<div class="between line"><button class="horse ${finish.includes(j + 1) ? 'selected' : ''}" ${scratch.includes(j + 1) ? 'disabled' : ''} onclick="toggleFinish(${j + 1})">${num(j + 1)}<span>${h}</span>${finish.includes(j + 1) ? '#' + (finish.indexOf(j + 1) + 1) : ''}</button><button class="quiet ${scratch.includes(j + 1) ? 'on' : ''}" ${officialScratch(edit,j+1) || finish.includes(j + 1) ? 'disabled' : ''} onclick="toggleScratch(${j + 1})">${officialScratch(edit,j+1) ? 'Scratched' : scratch.includes(j + 1) ? 'Undo' : 'Scratch'}</button></div>`).join('')}
     <p><button class="primary" onclick="post('finish')" ${finish.length !== 3 ? 'disabled' : ''}>Save official finish</button></p>
     <div class="flex"><button onclick="post('scratch')">Save scratches</button><button class="danger" onclick="post('void')">Void race</button></div>
     <p class="small">Scratches and void races refund every affected ticket, including parlays. Clearing a finish recalculates all balances live.</p>`;
@@ -1045,7 +1130,7 @@ async function loadRoom(justCreated = false) {
 
   const next = fields.findIndex((_, i) => !locked(i));
   r = edit = next === -1 ? 7 : next;
-  scratch = [...(raceRes(edit)?.s || [])];
+  scratch = scratchList(edit);
   finish = [...(raceRes(edit)?.f || [])];
   view = justCreated ? 4 : 0;
 
