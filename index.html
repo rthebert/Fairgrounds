@@ -1000,6 +1000,22 @@ function fansForHorse(raceIdx, horseNum) {
   return Array.from(names);
 }
 
+const horseOrder = fields.map(() => 'program');
+function orderedHorses(i) {
+  const rows = fields[i].map(([name,j,o],idx) => ({name,j,o,n:idx+1}));
+  const order = horseOrder[i];
+  if (order === 'program') return rows;
+  return rows.sort((a,b) => {
+    const outA = scratched(i,a.n), outB = scratched(i,b.n);
+    if (outA || outB) return Number(outA) - Number(outB) || a.n - b.n;
+    return (order === 'low' ? a.o - b.o : b.o - a.o) || a.n - b.n;
+  });
+}
+function sortHorses(order) {
+  horseOrder[r] = order;
+  render();
+  $('horseOrder')?.focus({preventScroll:true});
+}
 function races() {
   const b = makeBet();
   const res = raceRes(r);
@@ -1020,8 +1036,13 @@ function races() {
     ${!locked(r) || par ? `<div class="spacer"></div><div class="grid">${Object.keys(games).map(g => `<button class="${game === g ? 'on' : ''}" style="${g === 'Parlay' ? 'grid-column:span 3' : ''}" onclick="setGame('${g}')">${g}</button>`).join('')}</div>
     <p class="small">${games[game]}. ${promptText}</p>
     ${par ? '<div class="flex">' + ['Win', 'Place', 'Show'].map(g => `<button class="${legType === g ? 'on' : ''}" onclick="setLegType('${g}')">${g}</button>`).join('') + '</div>' : ''}` : ''}
-    <div class="horses">${fields[r].map(([name, j, o], idx) => {
-      const n = idx + 1;
+    <div class="between" style="margin-top:14px;gap:8px">
+      <label for="horseOrder" style="margin:0">Sort horses</label>
+      <select id="horseOrder" style="width:auto;max-width:68%;font-size:16px" onchange="sortHorses(this.value)">
+        ${[['program','Program #'],['low','Favorites first'],['high','Long shots first']].map(([key,label])=>`<option value="${key}" ${horseOrder[r]===key?'selected':''}>${label}</option>`).join('')}
+      </select>
+    </div>
+    <div class="horses">${orderedHorses(r).map(({name,j,o,n}) => {
       const sel = par ? legs.find(x => x[0] === r && x[1] === n)?.[2] : picks.indexOf(n) + 1;
       const pickTag = sel ? (par ? sel : game === 'Quinella' ? 'Picked' : ['Exacta', 'Trifecta'].includes(game) ? 'Pick #' + sel : 'Picked') : '';
       const out = scratched(r,n);
@@ -1328,7 +1349,7 @@ async function loadRoom(justCreated = false) {
 Object.assign(window, {
   $, go, choose, submit, cancel, post, selectRace, toggleFinish, toggleScratch,
   joinInvite, createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, editChoice, countName, saveRacingName, refreshResults, setStake, customStake,
-  pickRace: i => { r = i; picks = []; render(); },
+  sortHorses, pickRace: i => { r = i; picks = []; render(); },
   pickBoardRace: i => { boardRace = i; render(); },
   setGame: g => { game = g; picks = []; legs = []; render(); },
   setLegType: g => { legType = g; render(); },
