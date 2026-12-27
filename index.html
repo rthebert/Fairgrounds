@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#063e35">
+<meta name="referrer" content="no-referrer">
+<title>Rail Club • Fair Grounds</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eeeade;color:#123d34;font:16px system-ui,sans-serif;--green:#063e35;--gold:#ffc963;--line:#dfdfd2}main{max-width:580px;margin:auto;background:#faf8ef;min-height:100dvh;padding-bottom:110px}
+header{background:var(--green);color:#fff9e8;padding:22px 18px 20px;border-bottom:4px solid var(--gold)}
+h1,h2,h3,p{margin:0}h1,h2,h3,.amount{font-family:Georgia,serif;letter-spacing:-.04em}h1{font-size:39px;font-style:italic}h2{font-size:29px}h3{font-size:23px}p,li{line-height:1.5}p{margin:9px 0}small,.small{font-size:13px;line-height:1.45;color:#52675d}small{display:block}header small{color:#c2e0d5}.tag{font-size:11px;letter-spacing:.12em;font-weight:800;text-transform:uppercase}header .tag,.gold{color:var(--gold)}
+button,input,select{font:inherit;color:inherit;border:1px solid #cfd6ca;border-radius:12px;background:#fffef9;min-height:45px;padding:10px;font-weight:650;min-width:0}button{cursor:pointer;touch-action:manipulation}button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:default}button.on,.primary{background:var(--green);color:white;border-color:var(--green)}.primary,.yellow{width:100%;padding:14px}.yellow{background:var(--gold);border:0;color:#163d32}.flex,.between,nav,.grid,.scroll{display:flex;align-items:center;gap:8px}.between{justify-content:space-between}.grid{display:grid;grid-template-columns:repeat(3,1fr)}.scroll{overflow-x:auto;padding:13px 0;scrollbar-width:none}.scroll button{flex:0 0 76px;padding:9px 4px}.scroll button small{font-size:11px;color:inherit}.wrap{flex-wrap:wrap}.flex>*{flex:1}.pad{padding:16px}.box,.slip{background:#fffef9;border:1px solid var(--line);padding:15px;border-radius:18px;margin:12px 0}.slip{background:#e3efe6;border:1px solid #bfd6ca}.amount{font-size:32px;font-weight:bold}.num{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:9px;font: bold 21px Georgia;box-shadow:inset 0 0 0 1px #0002;flex:none}.horse{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 8px}.horse.selected{background:#dcefe1;box-shadow:inset 4px 0 #137057}.horse span:nth-child(2){flex:1;overflow-wrap:anywhere}.horse small{font-weight:450}.odds{font: bold 19px Georgia}.horses{border-radius:15px;overflow:hidden;border:1px solid var(--line);margin:12px 0}.horses>*:last-child{border-bottom:0}
+nav{position:fixed;bottom:0;background:#fffef9;border-top:1px solid var(--line);width:100%;max-width:580px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));gap:3px;z-index:4}nav button{flex:1;font-size:12px;border:none;padding:6px 0}nav svg{display:block;margin:0 auto 3px}input,select{width:100%}label{display:block;font-weight:650;margin:12px 0 6px}details{margin:13px 0}summary{cursor:pointer;font-weight:700;padding:6px 0}.pill{padding:6px 10px;border-radius:30px;background:#e5ebdf;font-weight:700;font-size:12px}.quiet{font-size:13px;padding:7px;min-height:39px}.right{text-align:right}.winner{background:#ffedbd}.line{padding:12px 0;border-bottom:1px dashed #cdd5c9}.line:last-child{border:0}.name{overflow-wrap:anywhere}.muted{color:#606d66}.error{color:#9b381d}#toast{position:fixed;bottom:98px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#142c26;color:white;padding:13px 17px;border-radius:14px;z-index:10;box-shadow:0 6px 20px #0003}#toast:empty{display:none}a{color:#126553}header button{background:#ffffff13;color:#fff;border-color:#ffffff40}.hero{width:100%;display:block;background:#063e35}.welcome{padding:22px}.welcome h2{font-size:34px}.welcome .box{padding:18px}.mini{font-size:13px}.grid button{padding:9px 1px;font-size:14px}.receipt{border-left:4px solid #c19335}.result{font-weight:800;color:#157453}.picked{font-size:12px;color:#086247}.balance{font-variant-numeric:tabular-nums}.danger{color:#9b381d}#status{font-size:12px}.spacer{height:10px}button:focus-visible{outline:3px solid #d3921a}
+</style>
+<main><div id="app"></div><nav hidden id="nav" style="display:none"></nav></main>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+const fields=[[["Instagrand Slamm","Hernandez C J",12],["Spitfire Cat","Murray E M",2.5],["Shelliehasmoney","Mudd J",3.5],["My Mardi Gras Girl","Loveberry J",12],["Polk Salad Annie","Castillo I",12],["Favolishous","Williams R",1.4],["Seize the Queen","Vives S",8]],[["We Miss Arlington","Nieves E",2.5],["Bavaria Road","Concepcion A",8],["Concentration","Pedroza M Jr",5],["Secured Lender","Talamo J",4],["Smart Joker","Saez G",8],["Highly Flammable","Sheehy D",2],["Peso in My Pocket","Williams R",12]],[["Balmorhea","Concepcion A",4],["Start Singing","Loveberry J",12],["Classy'n Connected","Hernandez B J Jr",2.5],["Its Satisfactual","Williams R",15],["Cincy's Anna","Pedroza M Jr",3],["Purring","Graham J",10],["Rosie's Angus","Hernandez C J",3]],[["Broadway Star","Murray E M",20],["Wosiemaks","Pedroza M Jr",4],["Nicely Unified","Hernandez J A",10],["Roseigh All Day","Williams R",6],["Chapellete","Concepcion A",3.5],["Kinsley Grace","Castillo I",12],["Sweet Aurora G","Vives S",3],["Mo Diva","Loveberry J",4]],[["Franz Josef","Pedroza M Jr",6],["Funnyflame","Talamo J",8],["Systemic Change","Sheehy D",12],["Steady On","Magnon D H",12],["Victorious Vanda","Coa K J",6],["Sabi","Vives S",8],["Awesome Ruta","Concepcion A",1.6],["E Lion","Ortiz J L",3],["Gallo de Fuego","Concepcion A",6]],[["Mo Touring","Vives S",8],["Mescat","Sheehy D",4],["Leslie's Mojeaux","Castillo I",2.5],["No What Ifs","Loveberry J",3],["Sugah Down","Williams R",15],["Tia Lupe","Whitacre B",8],["Shesabeast","Hernandez J A",4]],[["Obelus","Sheehy D",4],["Out for Vengance","Hernandez C J",20],["Royal's Pride (GB)","Ortiz J L",2.5],["Prince of Grace","Pedroza M Jr",3.5],["Provider","Hernandez B J Jr",5],["Constitute","Concepcion A",8],["Cash Alley","Loveberry J",4]],[["Hot Diggity Dog","Murray E M",8],["Special Rey","Pedroza M Jr",12],["Favtastic","Castillo I",4.5],["New Chief","Graham J",3.5],["Tommys Summer Day","Talamo J",12],["Countless","Saez G",5],["So Well Paynted","Sheehy D",4],["Fast Torrent","Nieves E",20],["Guru","Vives S",5]]];
+const kinds=['Maiden claiming','Claiming','Claiming','Claiming','Starter allowance','Claiming','Maiden special weight','Maiden claiming'];
+const distances=['5½ furlongs','6 furlongs','7½ furlongs','1 mile','1 1/16 miles','6 furlongs','1 1/16 miles','6 furlongs'];
+const purses=[14,17,24,14,35,22,52,18],times=['12:45','1:15','1:45','2:15','2:45','3:15','3:45','4:15'];
+const colors=['#cb3235','#fff','#125cae','#ffda44','#128653','#151c1b','#ff8a36','#ffaaca','#42cadd'];
+const games={Win:'First place',Place:'First or second',Show:'First, second or third',Exacta:'First two in order',Trifecta:'First three in order',Quinella:'First two in either order',Parlay:'Two or more races. Every leg must hit.'};
+const $=id=>document.getElementById(id),esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const money=n=>'$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
+const num=n=>'<span class="num" style="background:'+colors[n-1]+';color:'+([1,3,5,6].includes(n)?'white':'#13261f')+'">'+n+'</span>';
+const odds=o=>Number.isInteger(o)?o+'–1':Number.isInteger(o*2)?o*2+'–2':Math.round(o*5)+'–5';
+const art=`<svg class="hero" viewBox="0 0 420 163" aria-hidden="true">
+<path d="M0 150Q210 20 420 86V163H0" fill="#12624e"/><circle cx="298" cy="76" r="62" fill="#ffcc6b"/>
+<path d="M0 120Q200 75 420 122V163H0" fill="#438269"/><path d="M0 117L420 142M50 120v43m125-36v36m130-29v29" fill="none" stroke="#f6edd2" stroke-width="4"/>
+<g fill="#062f2b"><path d="M158 71Q120 51 98 77T31 87Q54 107 104 88L75 100Q113 100 130 84Z"/>
+<path d="M148 70Q174 56 220 73Q245 78 269 47L296 36L304 23L306 39L318 29L314 45L347 70Q345 88 331 83L303 69L289 70Q264 118 229 109L177 96Q158 109 132 94Q120 76 148 70"/>
+<path d="M152 84L117 111L72 118L43 139L55 141L79 126L124 122L176 94M176 90L151 123L117 147L133 147L169 128L197 93M226 100L277 131L334 125L345 133L278 141L213 104M246 94L298 102L282 137L270 148L282 149L311 100L253 84"/>
+<path d="M282 45Q253 34 231 57L258 54L232 66L270 58"/></g>
+<path d="M181 69L225 74L215 99L174 89Z" fill="#db5240"/><text x="192" y="90" font-size="20" font-style="italic" font-weight="bold" fill="white">7</text>
+<path d="M222 55L181 67L216 68L202 88" stroke="#fffae3" stroke-width="10" fill="none" stroke-linejoin="round"/>
+<path d="M198 55Q217 24 247 27L260 42L225 61Z" fill="#e45540"/><path d="M232 32L250 56L280 51" stroke="#fff5d6" stroke-width="8" fill="none"/><circle cx="261" cy="29" r="11" fill="#663c2c"/><path d="M248 28Q252 6 272 22L281 26Z" fill="#d64031"/>
+<path d="M278 51Q310 89 338 78L321 50M313 46L297 68" stroke="#ffdf97" stroke-width="2" fill="none"/><circle cx="313" cy="54" r="2" fill="white"/></svg>`;
+let timer;
+function say(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',4200)}
+const params=()=>new URLSearchParams(location.hash.slice(1));
+let room=params().get('room')||'';
+if(!/^[a-f0-9]{16}$/.test(room))room='';
+let state,view=0,r=0,game='Win',picks=[],legs=[],stake=5,legType='Win',edit=0,finish=[],scratch=[],connection='Offline',peer,clients=[],pending=false;
+const key=()=> 'rail27:'+room;
+const me=()=>state.players[state.self];
+const host=()=>state.self===state.owner;
+function save(){localStorage.setItem(key(),JSON.stringify(state));localStorage.setItem('rail-last',room)}
+function url(){return location.href.split('#')[0]+'#room='+room}
+function create(name){
+ name=name.trim().slice(0,20);if(!name)return say('Enter your name first');
+ let self=id(),creating=!room;if(creating)room=id();
+ state={self,owner:creating?self:'',players:{[self]:{name,v:1,bets:[]}},results:{},rev:0};
+ history.replaceState(null,'',url());save();loadRoom()
+}
+function welcome(){
+ let last=localStorage.getItem('rail-last');
+ $('app').innerHTML=`<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">№ 01</span></div><h1>Rail Club</h1></header>${art}
+ <div class="welcome"><div class="tag">Fair Grounds • 8 races</div><h2>${room?'Join the family.':'A day at the races.'}</h2>
+ <p>Start with $100 in play money. Pick your horses, follow the finishes and see who tops the board.</p>
+ ${!room&&last?'<button class="primary" onclick="location.hash=\'room='+last+'\'">Resume my game</button>':''}
+ <form class="box" onsubmit="event.preventDefault();create($('name').value)"><label for="name">Your display name</label><input id="name" required maxlength="20" autocomplete="given-name" placeholder="First name or nickname"><div class="spacer"></div><button class="primary">${room?'Join game':'Start a family game'} →</button></form>
+ <small>${room?'Use the same phone and browser each time.':'Only the host starts a game. Everyone else opens the host’s invite link.'} Play credits only. No deposits, cash value or prizes. Names and tickets are shared within the room.</small></div>`;
+}
+function pastPost(i){return Date.now()>=Date.parse('2026-12-27T12:45:00-06:00')+i*1800000}
+function locked(i){return pastPost(i)|| !!state.results[i]?.f?.length||!!state.results[i]?.lock}
+function scratched(i,n){return state.results[i]?.s?.includes(n)}
+function horse(i,n){return fields[i][n-1][0]}
+function makeBet(){return {i:r,g:game,a:Math.round(stake*100),p:[...picks],l:game==='Parlay'?legs.map(x=>[...x]):[]}}
+function valid(b){
+ if(!b||!Object.hasOwn(games,b.g)||!Number.isInteger(b.a)||b.a<100||b.a>10000||!Number.isInteger(b.i)||!fields[b.i]||!Array.isArray(b.p)||!Array.isArray(b.l))return false;
+ let ok=(i,n)=>Number.isInteger(i)&&Number.isInteger(n)&&!!fields[i]?.[n-1];
+ if(b.g==='Parlay')return !b.p.length&&b.l.length>=2&&b.l.length<=8&&new Set(b.l.map(x=>x[0])).size===b.l.length&&b.l.every(([i,n,g])=>ok(i,n)&&['Win','Place','Show'].includes(g));
+ return !b.l.length&&b.p.length===({Exacta:2,Quinella:2,Trifecta:3}[b.g]||1)&&new Set(b.p).size===b.p.length&&b.p.every(n=>ok(b.i,n))
+}
+function selections(b){return b.g==='Parlay'?b.l:b.p.map(n=>[b.i,n,b.g])}
+function openBet(b){return selections(b).every(([i,n])=>!locked(i)&&!scratched(i,n))}
+function factor(b){
+ let multi=selections(b).reduce((v,[i,n,g])=>v*(1+fields[i][n-1][2]/(g==='Place'?2:g==='Show'?3:1)),1);
+ return multi/(b.g==='Quinella'?2:1)
+}
+function settle(b){
+ let list=selections(b);
+ if(list.some(([i,n])=>scratched(i,n)||state.results[i]?.void))return ['Refund',b.a];
+ let wait=false;
+ for(let [j,[i,n,g]] of list.entries()){
+ let f=state.results[i]?.f;if(!f?.length){wait=true;continue}
+ let pos=f.indexOf(n);
+ if(!(['Exacta','Trifecta'].includes(g)?pos===j:pos>=0&&pos<({Win:1,Place:2,Show:3,Quinella:2}[g])))return ['Lost',0]
+ }
+ return wait?['Pending',0]:['Won',Math.round(b.a*factor(b))]
+}
+function balance(p){return p.bets.reduce((v,b)=>v-b.a+settle(b)[1],10000)}
+function submit(){
+ let b=makeBet();if(!Number.isInteger(stake)||!valid(b)||!openBet(b)||b.a>balance(me()))return say('Check your picks, stake and remaining balance');
+ boardRace=r;me().bets.push(b);picks=[];legs=[];changed();say('Ticket saved here • '+money(b.a)+' in play');go(1)
+}
+function changed(){me().v++;save();pending=true;connectRoom()}
+function cancel(j){if(openBet(me().bets[j])&&confirm('Cancel this ticket and restore the stake?')){me().bets.splice(j,1);changed();render()}}
+function go(i){view=i;render();window.scrollTo(0,0)}
+function choose(n){
+ if(game==='Parlay'){legs=legs.filter(([i])=>i!==r);legs.push([r,n,legType]);legs.sort((a,b)=>a[0]-b[0])}
+ else if(picks.includes(n))picks=picks.filter(x=>x!==n);
+ else if(['Win','Show','Place'].includes(game))picks=[n];
+ else if(picks.length<(game==='Trifecta'?3:2))picks.push(n);else return say('Tap a selected horse to remove it');
+ render()
+}
+function strip(current,code){
+ return '<div class="scroll" id="strip">'+fields.map((_,i)=>`<button class="${i===current?'on':''}" onclick="${code.replaceAll('INDEX',i)}">R${i+1}<small>${state.results[i]?.void?'Void':state.results[i]?.f?.length?'Final':locked(i)?'Closed':times[i]+' PM'}</small></button>`).join('')+'</div>'
+}
+function describe(b){return b.g==='Parlay'?b.l.map(([i,n,g])=>'R'+(i+1)+' · '+g+' · #'+n+' '+horse(i,n)).join('<br>'):b.p.map(n=>'#'+n+' '+horse(b.i,n)).join(' → ')}
+function ticket(b,j){
+ let [s,v]=settle(b);
+ return `<div class="box receipt"><div class="between"><b>${b.g==='Parlay'?'':('R'+(b.i+1)+' · ')}${b.g}</b><span class="pill">${s}${v?' '+money(v):''}</span></div><p>${describe(b)}</p><small>Stake ${money(b.a)} · Potential return ${money(Math.round(b.a*factor(b)))}</small>${j!==undefined&&openBet(b)?'<button class="quiet" onclick="cancel('+j+')">Cancel ticket</button>':''}</div>`
+}
+function races(){
+ let b=makeBet(),f=state.results[r]?.f||[],par=game==='Parlay';
+ return strip(r,'r=INDEX;picks=[];render()')+
+ `<div class="between"><span class="tag">Race ${r+1} / 8 • ${times[r]} PM CT</span><span class="pill">${[2,4,6].includes(r)?'Turf':'Dirt'} · $${purses[r]}k</span></div>
+ <h2>${kinds[r]}</h2><small>${distances[r]} · ${fields[r].length} entries · Morning line</small>
+ ${locked(r)?'<div class="slip"><b>'+(state.results[r]?.void?'Race void':f.length?'Official finish':'Picks closed • Awaiting results')+'</b>'+f.map((n,i)=>'<p>'+['1st','2nd','3rd'][i]+' '+num(n)+' '+horse(r,n)+'</p>').join('')+'</div>':''}
+ ${!locked(r)||par?`<div class="spacer"></div><div class="grid">${Object.keys(games).map(g=>`<button class="${game===g?'on':''}" style="${g==='Parlay'?'grid-column:span 3':''}" onclick="game='${g}';picks=[];legs=[];render()">${g}</button>`).join('')}</div>
+ <p class="small">${games[game]} ${par?'Pick a horse, then tap another race above.':'Tap '+(['Trifecta','Exacta','Quinella'].includes(game)?'horses in finish order.':'a horse below.')}</p>
+ ${par?'<div class="flex">'+['Win','Place','Show'].map(g=>`<button class="${legType===g?'on':''}" onclick="legType='${g}';render()">${g}</button>`).join('')+'</div>':''}`:''}
+ <div class="horses">${fields[r].map(([name,j,o],idx)=>{
+ let n=idx+1,sel=par?legs.find(x=>x[0]===r&&x[1]===n)?.[2]:picks.indexOf(n)+1;
+ return `<button class="horse ${sel?'selected':''}" ${locked(r)||scratched(r,n)?'disabled':''} onclick="choose(${n})">${num(n)}<span>${name}<small>${j} ${sel?'<b class="picked"> · ✓ '+(par?sel:'Pick '+sel)+'</b>':''}</small></span><span class="odds">${scratched(r,n)?'SCR':odds(o)}</span></button>`}).join('')}</div>
+ ${(!locked(r)||par)?`<div class="slip"><div class="between"><h3>${game} ticket</h3><button class="quiet" onclick="legs=[];picks=[];render()">Clear</button></div>
+ <p class="mini">${describe(b)||'No selections yet'}</p>
+ ${par?legs.map(([i])=>`<button class="quiet" onclick="legs=legs.filter(x=>x[0]!==${i});render()">R${i+1} ×</button>`).join(' '):''}
+ <label for="stake">Play stake • whole dollars</label><div class="flex">${[2,5,10,20].map(n=>`<button onclick="stake=${n};render()">$${n}</button>`).join('')}<input type="number" inputmode="numeric" min="1" max="100" id="stake" value="${stake||''}" oninput="stake=Number(this.value);quote()"></div><p id="quote"></p><button class="primary" id="bet" onclick="submit()">Submit ticket</button></div>`:''}
+ <small>Play money only • Fixed game odds. Check the track screens for changes. Picks close at scheduled post time.</small>`
+}
+function quote(){
+ if(!$('quote'))return;
+ const b=makeBet(),ok=valid(b)&&openBet(b)&&Number.isInteger(stake)&&b.a<=balance(me());
+ $('bet').disabled=!ok;$('quote').textContent=!valid(b)?'Complete your ticket':!openBet(b)?'Remove closed or scratched picks':!ok?'Use whole dollars within your balance':'Returns '+money(Math.round(b.a*factor(b)))+' including stake'
+}
+let boardRace=-1;
+function board(){
+ let people=Object.entries(state.players).sort((a,b)=>balance(b[1])-balance(a[1]));
+ let focus=boardRace===-1?r:boardRace;
+ let finishOrder=state.results[focus]?.f||[];
+ let scoreboard=people.map(([k,p],i)=>{
+ let hits=p.bets.filter(b=>settle(b)[0]==='Won').length, held=p.bets.reduce((a,b)=>a+(settle(b)[0]==='Pending'?b.a:0),0);
+ return `<div class="line between"><div class="name"><b>${i+1}. ${esc(p.name)}${k===state.self?' · You':''}</b><small>${hits} won · ${money(held)} pending</small></div><b>${money(balance(p))}</b></div>`
+ }).join('');
+ let picksByPlayer=people.map(([k,p])=>{
+ let entries=p.bets.filter(b=>selections(b).some(([i])=>i===focus));
+ return `<div class="line"><b class="name">${esc(p.name)}</b>${entries.map(b=>`<div class="box receipt"><div class="between"><strong>${b.g} · ${money(b.a)}</strong><span class="pill">${settle(b)[0]}</span></div><p class="small">${describe(b)}</p><small>${settle(b)[0]==='Pending'?'Potential '+money(Math.round(factor(b)*b.a)):'Returned '+money(settle(b)[1])}</small></div>`).join('')||'<small>No picks shared yet</small>'}</div>`
+ }).join('');
+ return '<h2>Club standings</h2><div class="box">'+scoreboard+'</div><small>Available balance after pending stakes. Only synced players appear.</small><div class="spacer"></div><h3>Everyone’s picks</h3>'+strip(focus,'boardRace=INDEX;render()')+
+ (finishOrder.length?'<p>Finish '+finishOrder.map(num).join(' → ')+'</p>':'')+picksByPlayer+syncPanel()
+}
+function selectRace(i){edit=i;finish=[...(state.results[i]?.f||[])];scratch=[...(state.results[i]?.s||[])];render()}
+function toggle(arr,n){if(arr.includes(n))arr.splice(arr.indexOf(n),1);else if(arr===scratch||arr.length<3)arr.push(n);else return say('Remove a finisher first');render()}
+function results(){
+ return `<h2>Race desk</h2><p class="small">Picks close at scheduled post time. Shared finishes refresh automatically. For an early update, tap the official top three in order and save.</p>`+
+ strip(edit,'selectRace(INDEX)')+
+ `<div class="between"><h3>Race ${edit+1} · ${times[edit]}</h3><button class="quiet" onclick="post('lock')" ${pastPost(edit)&&!state.results[edit]?.f?.length?'disabled':''}>${locked(edit)?(pastPost(edit)?'Clear finish':'Reopen race'):'Close picks'}</button></div>
+ <p>${finish.map((n,j)=>['1st','2nd','3rd'][j]+' '+num(n)).join('  ')||'Tap the winner first'}</p>
+ ${fields[edit].map(([h],j)=>`<div class="between line"><button class="horse ${finish.includes(j+1)?'selected':''}" ${scratch.includes(j+1)?'disabled':''} onclick="toggle(finish,${j+1})">${num(j+1)}<span>${h}</span>${finish.includes(j+1)?'#'+(finish.indexOf(j+1)+1):''}</button><button class="quiet ${scratch.includes(j+1)?'on':''}" ${finish.includes(j+1)?'disabled':''} onclick="toggle(scratch,${j+1})">${scratch.includes(j+1)?'Undo':'Scratch'}</button></div>`).join('')}
+ <p><button class="primary" onclick="post('finish')" ${finish.length!==3?'disabled':''}>Save official finish</button></p>
+ <div class="flex"><button onclick="post('scratch')">Save scratches</button><button class="danger" onclick="post('void')">Void race</button></div><p class="small">Scratches and void races refund every affected ticket, including parlays. Clearing a finish recalculates all balances. Picks stay closed after post time.</p>
+ <details class="box"><summary>Publish results to GitHub</summary><p>To let everyone fetch results without a phone connection to the host, copy the results, open GitHub, replace the file contents and commit to main. Only race numbers, finishes and scratches are public. Allow a few minutes for Pages to refresh.</p><button onclick="copyFeed()">Copy results</button> <a href="https://github.com/rthebert/Fairgrounds/edit/main/results.json" target="_blank" rel="noopener">Edit results.json</a></details>`+syncPanel()
+}
+function post(action){
+ if(!host())return;
+ let prev=state.results[edit]||{f:[],s:[]},next={...prev};
+ if(action==='lock'){if(locked(edit)&&!confirm('Clear any result and reopen this race?'))return;next={f:[],s:prev.s,lock:!locked(edit)}}
+ if(action==='void'){if(!confirm('Void this race and refund all affected tickets?'))return;next={void:true,lock:true,f:[],s:[]}}
+ if(action==='scratch'){if(prev.f.some(n=>scratch.includes(n)))return say('Save the corrected finish instead');next.s=[...scratch]}
+ if(action==='finish'){if(finish.length!==3||!confirm('Race '+(edit+1)+' finish: '+finish.join(' → ')+'. Settle all tickets?'))return;next={f:[...finish],s:[...scratch],lock:true}}
+ state.results[edit]=next;state.rev++;save();connectRoom();selectRace(edit);say('Race '+(edit+1)+' saved • balances updated')
+}
+function syncPanel(){return `<div class="box"><div class="between"><h3>Family room</h3><button onclick="sync()">Sync now</button></div>
+ <p class="small">${host()?'Keep this screen open while others sync. Send the invite to your family once.':'Sync after saving tickets and after the host posts results. Keep the host’s phone awake.'}</p>
+ <button class="primary" onclick="share(false)">Share invite link</button>
+ <details><summary>Manual sync by message</summary><p class="small">${host()?'Open each player’s ticket link in this browser. Then send the board to everyone.':'Send your tickets to the host. Open the host’s board link in this browser to refresh.'} Only open links from your family. A link contains a copy of game data.</p><button onclick="share(true)">Share ${host()?'board & results':'my tickets'}</button>
+ <label for="paste">Or paste a sync link</label><input id="paste" placeholder="Paste link here"><button onclick="importLink($('paste').value)">Import link</button></details></div>`}
+function help(){return syncPanel()+`<div class="box"><h3>How to play</h3><p>Each phone starts with $100 in fictional credits. Highest balance after the last race wins. No real bets or payouts.</p>
+ <p>Choose a race, ticket type, horse and stake. Scroll below the field to save. For parlays, select Win, Place or Show before tapping a horse in each race. Cancel a ticket while all its races are open.</p>
+ <p>Use the same browser throughout. The game saves here. Don’t clear browser data. Friends can see tickets and names. This is an honor system for a trusted group, without accounts or identity checks.</p>
+ <h3>Game payouts</h3><p>At 6–1 a $2 win returns $14 including stake. Place uses half the profit odds and show uses a third. Exactas, trifectas and parlays multiply each pick’s return factor. Quinellas halve the exacta return. Rounded to cents. These are house rules, not track payouts.</p>
+ <p>The host enters results manually. Scratched selections or void races refund the entire ticket. No dead heat splits. Check for scratches before picking. A corrected result can lower a balance below zero.</p>
+ <small>Dec 27, 2026 • Central time • Morning lines and entries from Horse.bet, checked against Trackside Profits. No live odds feed. PeerJS Cloud helps connect phones. Links can be forwarded, so use nicknames.</small></div>`}
+function render(){
+ let pages=['Races','Tickets','Board',...(host()?['Results']:[]),'Room'];
+ let icons=['M5 21V3l14 4-14 5','M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM14 5v14','M4 20v-8h5v8m0 0V4h6v16m0 0V9h5v11','M4 12l5 5L20 6','M3 11l9-8 9 8v10H3zM10 21v-7h4v7'];
+ let feedLabel=$('feed')?.textContent;let tab=pages[view]||'Room',prev=$('strip')?.scrollLeft||0;
+ $('app').innerHTML=`<header><div class="between"><div><div class="tag">Fair Grounds • Dec 27</div><h1>Rail Club</h1></div><div class="right"><small class="name">${esc(me().name)} · Play balance</small><div class="amount">${money(balance(me()))}</div></div></div>
+ <div class="between"><span id="status"></span><button class="quiet" onclick="sync()">↻ Sync</button></div><small id="feed">Shared results · tap Sync to refresh</small></header><div class="pad">${tab==='Races'?races():tab==='Tickets'?'<h2>My tickets</h2>'+ (me().bets.length?me().bets.map((b,i)=>ticket(b,i)).reverse().join(''):'<p>No tickets yet.</p>')+'<button class="primary" onclick="go(0)">Back to races</button>'+syncPanel():tab==='Board'?board():tab==='Results'?results():help()}</div>`;
+ $('nav').style.display='flex';$('nav').innerHTML=pages.map((name,i)=>`<button class="${tab===name?'on':''}" onclick="go(${i})"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="${icons[name==='Room'?4:i]}"/></svg>${name}</button>`).join('');
+ if($('strip')){let el=$('strip'),x=el.querySelector('.on');el.scrollLeft=prev;if(x&&(x.offsetLeft-el.offsetLeft-prev+76>el.clientWidth||x.offsetLeft-el.offsetLeft<prev))el.scrollLeft=x.offsetLeft-el.offsetLeft-80}
+ quote();statusText();if(feedLabel)$('feed').textContent=feedLabel
+}
+function statusText(){
+ if($('status'))$('status').textContent=(host()?'Host':'Player')+' · '+Object.keys(state.players).length+' here · '+connection
+}
+function statusSet(s){connection=s;statusText()}
+function packet(){
+ return host()?{room,owner:state.owner,players:state.players,rev:state.rev,results:state.results}:{room,k:state.self,p:me()}
+}
+const validId=x=>typeof x==='string'&&/^[a-f0-9]{16}$/.test(x);
+function goodPlayer(p){
+ return p&&typeof p.name==='string'&&p.name.length>0&&p.name.length<=20&&Number.isSafeInteger(p.v)&&Array.isArray(p.bets)&&p.bets.every(valid)
+}
+function goodResults(res){return res&&typeof res==='object'&&Object.entries(res).every(([k,v])=>/^[0-7]$/.test(k)&&[v.s,v.f].every(a=>Array.isArray(a)&&new Set(a).size===a.length&&a.every(n=>Number.isInteger(n)&&!!fields[k][n-1]))&&[0,3].includes(v.f.length)&&!v.f.some(n=>v.s.includes(n)))}
+function receive(d){
+ try{
+ if(!d||d.room!==room)return false;
+ if(host()){
+ if(!validId(d.k)||d.k===state.self||!goodPlayer(d.p))return false;
+ if((state.players[d.k]?.v||0)<d.p.v)state.players[d.k]=d.p
+ }else{
+ if(!validId(d.owner)||d.owner===state.self||state.owner&&d.owner!==state.owner||!Number.isSafeInteger(d.rev)||!goodResults(d.results)||!d.players?.[d.owner]||!Object.entries(d.players).every(([k,p])=>validId(k)&&goodPlayer(p)))return false;
+ state.owner=d.owner;
+ if(d.rev>=state.rev){
+ state.rev=d.rev;state.results=d.results;
+ for(let [k,v] of Object.entries(state.shared||{}))if(v.f.length||v.void)state.results[k]=v
+ }
+ for(let [k,p] of Object.entries(d.players))if(k!==state.self&&p.v>(state.players[k]?.v||0))state.players[k]=p;
+ pending=d.players[state.self]?.v!==me().v
+ }
+ save();statusSet(pending&&!host()?'Send picks':'Synced '+new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}));
+ if(view===2||!host()&&view===1){let y=scrollY;render();scrollTo(0,y)}
+ else if(view===0){let y=scrollY;render();scrollTo(0,y)}
+ else if($('status'))$('status').closest('header').querySelector('.amount').textContent=money(balance(me()));
+ return true
+ }catch{return false}
+}
+function encode(d){let a=new TextEncoder().encode(JSON.stringify(d));return btoa(Array.from(a,x=>String.fromCharCode(x)).join('')).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')}
+function importLink(link){
+ try{let u=new URL(link);let q=new URLSearchParams(u.hash.slice(1));
+ if(q.get('room')!==room||!q.get('data'))throw Error();
+ let data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(q.get('data').replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));
+ if(!receive(data))throw Error();say('Game updated');go(2);if(host())sendAll()
+ }catch{say('Use a matching link from '+(host()?'a player':'the host'))}
+}
+async function share(withData){
+ let link=url()+(withData?'&data='+encode(packet()):'');
+ try{if(navigator.share){await navigator.share({title:'Rail Club',url:link});return}}catch(e){if(e.name==='AbortError')return}
+ try{await navigator.clipboard.writeText(link);say('Link copied')}catch{prompt('Copy this link',link)}
+}
+function sendAll(){for(let c of clients)if(c.open)c.send(packet())}
+let trying=false,deadline;
+function fallback(){trying=false;statusSet('Use Room → manual sync')}
+// A shared, public race feed. No names or tickets are published.
+function exportFeed(){
+ let d={scratches:{},void:[]};
+ fields.forEach((_,i)=>{
+ const result=state.results[i];d[i+1]=result?.f||[];
+ if(result?.s?.length)d.scratches[i+1]=result.s;
+ if(result?.void)d.void.push(i+1)
+ });
+ return JSON.stringify(d,null,2)
+}
+async function copyFeed(){
+ try{await navigator.clipboard.writeText(exportFeed());say('Copied. Replace results.json and commit on GitHub.')}
+ catch{prompt('Copy the race results',exportFeed())}
+}
+function parseFeed(d){
+ const out={};
+ for(let i=0;i<8;i++){
+ let s=d.scratches?.[i+1]||[],f=d[i+1]||[],voided=d.void?.includes(i+1)||false;
+ if(!Array.isArray(f)||!Array.isArray(s))throw Error();
+ if(s.length||f.length||voided)out[i]={f,s,void:voided,lock:!!(voided||f.length)}
+ }
+ if(!goodResults(out))throw Error();return out
+}
+let fetching=false;
+async function updateTrack(){
+ if(fetching)return;fetching=true;
+ try{
+ let res=await fetch('./results.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+ if(!res.ok)throw Error();
+ let data=parseFeed(await res.json()),changedFeed=false;
+ state.seen??={};state.shared=data;
+ for(let [i,v] of Object.entries(data)){
+ let code=JSON.stringify(v);
+ if(state.seen[i]===code)continue;
+ state.seen[i]=code;
+ if(!v.f.length&&!v.void){v={...(state.results[i]||v),s:v.s}}
+ if(JSON.stringify(state.results[i])!==JSON.stringify(v)){
+ state.results[i]=v;changedFeed=true;
+ if(+i===edit){finish=[...v.f];scratch=[...v.s]}
+ }
+ }
+ if(changedFeed){
+ if(host())state.rev++;
+ save();let y=scrollY;render();scrollTo(0,y);if(host())sendAll();
+ say('Track results updated')
+ }else{save()}
+ let info=$('feed');if(info)info.textContent='Track checked · '+new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})
+ }catch{if($('feed'))$('feed').textContent='Track offline · saved results shown'}
+ finally{fetching=false}
+}
+function sync(){updateTrack();connectRoom()}
+
+function connectRoom(){
+ if(!window.Peer){fallback();return}
+ if(peer?.open&&host()){sendAll();statusSet('Room open');return}
+ if(peer?.open&&clients[0]?.open){clients[0].send(packet());statusSet('Sending…');return}
+ if(trying)return;trying=true;statusSet('Connecting…');
+ clearTimeout(deadline);deadline=setTimeout(()=>{if(trying)fallback()},11000);
+ peer?.destroy();clients=[];
+ try{
+ let pid='rail27-'+room;
+ let current=peer=host()?new Peer(pid):new Peer();
+ function wire(c){
+ clients.push(c);
+ c.on('open',()=>{if(current!==peer)return;trying=false;if(!host())c.send(packet())});
+ c.on('data',d=>{if(current!==peer)return;if(receive(d)&&host())sendAll()});
+ c.on('close',()=>{clients=clients.filter(a=>a!==c);if(!host()&&current===peer)statusSet('Tap Sync')});
+ c.on('error',()=>{if(current===peer&&!host())fallback()})
+ }
+ current.on('open',()=>{if(current!==peer)return;if(host()){trying=false;statusSet('Room open')}else wire(current.connect(pid,{reliable:true}))});
+ current.on('connection',c=>host()?wire(c):c.close());
+ current.on('error',()=>{if(current===peer)fallback()});
+ current.on('disconnected',()=>{if(current===peer){trying=false;statusSet('Tap Sync')}})
+ }catch{fallback()}
+}
+function loadRoom(){
+ state=JSON.parse(localStorage.getItem(key())||'null');
+ if(!state)return welcome();
+ let link=location.href,importing=params().has('data');
+ history.replaceState(null,'',url());
+ let next=fields.findIndex((_,i)=>!locked(i));r=edit=next===-1?7:next;
+ scratch=[...(state.results[edit]?.s||[])];finish=[...(state.results[edit]?.f||[])];
+ view=host()&&Object.keys(state.players).length===1&&me().bets.length===0?4:0;
+ render();updateTrack();if(importing)importLink(link);
+ if(window.Peer)connectRoom();else{
+ statusSet('Connecting…');let script=document.createElement('script');
+ script.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';script.onload=sync;script.onerror=fallback;document.head.append(script)
+ }
+}
+setInterval(()=>{if(state&&!document.hidden)updateTrack()},60000);
+document.addEventListener('visibilitychange',()=>{if(state&&!document.hidden)sync()});
+onhashchange=()=>location.reload();
+onpageshow=e=>{if(e.persisted)location.reload()};
+if(room)loadRoom();else welcome()
+</script>
+</html>
