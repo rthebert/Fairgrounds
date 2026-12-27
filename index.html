@@ -1172,7 +1172,7 @@ function board() {
     const bets = playerBets(uid);
     const hits = bets.filter(b => settle(b)[0] === 'Won').length;
 
-    return `<div class="line between"><div class="name"><b>${rankLabel}. ${esc(p.name)}${uid === state.self ? ' · You' : ''}</b><small>${hits} won</small></div><b>${money(worth)}</b></div>`;
+    return `<div class="line between"><div class="name"><b>${rankLabel}. ${esc(p.name)}${uid === state.self ? ' · You' : ''}</b><small>${hits} won · ${bets.length} ${bets.length === 1 ? 'bet' : 'bets'}</small></div><b>${money(worth)}</b></div>`;
   }).join('');
 
   const picksByPlayer = people.map(([uid, p]) => {
