@@ -59,7 +59,7 @@ nav button:nth-last-child(2){flex-grow:1.25}
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
-import { getFirestore, doc, collection, query, where, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { writeBatch, getFirestore, doc, collection, query, where, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBIU-UNdRLnaNVerYZkZMW30Owol8HpDww",
@@ -822,6 +822,53 @@ async function renameSelf(rawName) {
   }
 }
 
+let boxBusy = false;
+function boxOrders(nums) {
+  const rows = [];
+  for (const x of nums) for (const y of nums) for (const z of nums)
+    if (x !== y && y !== z && x !== z) rows.push([x,y,z]);
+  return rows;
+}
+async function submitTriBox() {
+  if (boxBusy || !state || locked(r)) return;
+  const i = r, uid = state.self;
+  const raw = window.prompt('Race ' + (i+1) + ' • $1 play money per order. Enter 3 or 4 horse numbers separated by spaces or commas.');
+  if (!raw) return;
+  const nums = raw.trim().split(/[,\s]+/).map(Number);
+  if (![3,4].includes(nums.length) || new Set(nums).size !== nums.length || nums.some(n => !Number.isInteger(n) || !fields[i][n-1])) return say('Enter 3 or 4 different horse numbers');
+  const rows = boxOrders(nums).map(p => ({i,g:'Trifecta',a:100,p,l:[]}));
+  const total = rows.length * 100;
+  const check = () => {
+    if (!rows.every(b => valid(b) && openBet(b))) return 'Race closed or horse scratched';
+    if (playerBets(uid).some(b => b.i === i && b.g === 'Trifecta' && b.p.every(n => nums.includes(n)))) return 'Overlapping trifecta already on your tickets';
+    if (balance(uid) < total) return 'Need ' + money(total) + ' in play money';
+    return '';
+  };
+  const problem = check();
+  if (problem) return say(problem);
+  if (!window.confirm('Race ' + (i+1) + ' • Trifecta box\n' + nums.map(n => n + ' ' + horse(i,n)).join('\n') + '\n\nSubmit all ' + rows.length + ' orders at $1 each? Total ' + money(total) + ' play money.')) return;
+  const changed = check();
+  if (changed) return say(changed);
+  boxBusy = true;
+  pendingWrites++;
+  try {
+    const batch = writeBatch(db);
+    for (const b of rows) batch.set(doc(db,'rooms',room,'bets',hexId()),{...b,uid,maxRace:i,createdAt:serverTimestamp()});
+    await batch.commit();
+    boardRace = i;
+    picks = [];
+    legs = [];
+    say(rows.length + ' tickets saved • ' + money(total) + ' in play');
+    go(1);
+  } catch (err) {
+    say('Box could not be saved. Check your tickets.');
+  } finally {
+    boxBusy = false;
+    pendingWrites--;
+    setSyncStatus(syncState,syncLabel);
+  }
+}
+
 async function submit() {
   const b = makeBet();
   if (b.g === 'Parlay') b.l.sort((a, c) => a[0] - c[0]);
@@ -1058,6 +1105,7 @@ function races() {
     ${locked(r) ? '<div class="slip"><b>' + (res?.void ? 'Race void • stakes refunded' : f.length ? 'Official finish' : 'Picks closed • Awaiting results') + '</b>' + f.map((n, i) => '<p>' + ['1st', '2nd', '3rd'][i] + ' ' + num(n) + ' ' + horse(r, n) + '</p>').join('') + '</div>' : ''}
     ${!locked(r) || par ? `<div class="spacer"></div><div class="grid">${Object.keys(games).map(g => `<button class="${game === g ? 'on' : ''}" style="${g === 'Parlay' ? 'grid-column:span 3' : ''}" onclick="setGame('${g}')">${g}</button>`).join('')}</div>
     <p class="small">${games[game]}. ${promptText}</p>
+    ${game === 'Trifecta' ? '<button class="primary" onclick="submitTriBox()">Box 3 or 4 horses · $1 per order</button>' : ''}
     ${par ? '<div class="flex">' + ['Win', 'Place', 'Show'].map(g => `<button class="${legType === g ? 'on' : ''}" onclick="setLegType('${g}')">${g}</button>`).join('') + '</div>' : ''}` : ''}
     <div class="between" style="margin-top:14px;gap:8px">
       <label for="horseOrder" style="margin:0">Sort horses</label>
@@ -1433,7 +1481,7 @@ async function loadRoom(justCreated = false) {
 }
 
 // Expose UI handlers for inline event attributes
-Object.assign(window, {
+Object.assign(window, { submitTriBox,
   $, go, choose, submit, cancel, post, selectRace, toggleFinish, toggleScratch,
   showPaddockRace, rateHorse, joinInvite, createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, editChoice, countName, saveRacingName, refreshResults, setStake, customStake,
   sortHorses, pickRace: i => { r = i; picks = []; render(); },
