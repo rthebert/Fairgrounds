@@ -274,11 +274,7 @@ service cloud.firestore {
       match /bets/{betId} {
         allow get, list: if isAuthenticated()
           && isValidHexId(roomId)
-          && exists(/databases/$(database)/documents/rooms/$(roomId))
-          && (
-            resource.data.uid == request.auth.uid
-            || canReadLockedBet(get(/databases/$(database)/documents/rooms/$(roomId)).data.results, resource.data)
-          );
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
         allow create: if isAuthenticated()
           && isValidHexId(roomId)
           && isValidHexId(betId)
