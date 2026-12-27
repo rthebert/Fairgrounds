@@ -16,8 +16,9 @@ rules_version = '2';
 //   - i: int (required, 0..7)
 //   - g: string (required, one of Win/Place/Show/Exacta/Trifecta/Quinella/Parlay)
 //   - a: int (required, whole dollars in cents: 100..500000, a % 100 == 0)
-//   - p: list of ints 1..9 (required, size <= 3, empty for Parlay)
-//   - l: list of strings '^[0-7]:[1-9]:(Win|Place|Show)$' (required, 2..8 for Parlay, empty otherwise)
+//   - p: list of distinct ints 1..9 (required, size <= 3, empty for Parlay)
+//   - l: list of strictly increasing race-index strings '^[0-7]:[1-9]:(Win|Place|Show)$' (2..8 for Parlay, empty otherwise)
+//   - maxRace: int (required, 0..7; == i for non-Parlay, == last leg race index for Parlay)
 //   - createdAt: timestamp (required, == request.time)
 //
 // Access Matrix:
@@ -33,10 +34,10 @@ rules_version = '2';
 //   - update: authenticated owner only (playerId == request.auth.uid), immutable uid, v == prev + 1
 //   - delete: denied
 // - rooms/{roomId}/bets/{betId}:
-//   - get, list: any authenticated caller in an existing valid roomId
-//   - create: joined player setting uid == request.auth.uid, valid bet schema, all referenced races open
+//   - get, list: ticket owner always; other room members ONLY once maxRace is locked (5-min cutoff reached or host locked/finished/voided, and not host-reopened) — keeps open bets and future parlay legs private
+//   - create: joined player setting uid == request.auth.uid, valid bet schema, all referenced races open (before 5-min cutoff or host-reopened, and not locked/voided/finished)
 //   - update: denied (tickets are immutable)
-//   - delete: ticket owner only (resource.data.uid == request.auth.uid) while all referenced races remain open
+//   - delete: ticket owner only (resource.data.uid == request.auth.uid) while all referenced races remain open (before 5-min cutoff or host-reopened)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -50,6 +51,21 @@ service cloud.firestore {
 
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Dec 27, 2026 Fair Grounds scheduled post times start at 12:45 PM CT (18:45 UTC), every 30 min.
+    // Five-minute cutoff for Race idx (0..7) is 12:40 PM CT (18:40 UTC = 1120 min after 00:00 UTC) + idx * 30 min.
+    function raceCutoff(idx) {
+      return timestamp.date(2026, 12, 27) + duration.value(1120 + idx * 30, 'm');
+    }
+
+    function isRaceOpenIdx(results, idx) {
+      return (!(string(idx) in results) && request.time < raceCutoff(idx))
+        || ((string(idx) in results)
+          && results[string(idx)].f.size() == 0
+          && !results[string(idx)].void
+          && !results[string(idx)].lock
+          && (results[string(idx)].open || request.time < raceCutoff(idx)));
     }
 
     function isHorseNumAt(arr, idx) {
@@ -82,6 +98,10 @@ service cloud.firestore {
         || (arr[idx] is string && arr[idx].size() <= 10 && arr[idx].matches('^[0-7]:[1-9]:(Win|Place|Show)$'));
     }
 
+    function isParlayLegStrictlyAfterPrev(arr, idx) {
+      return idx >= arr.size() || arr[idx - 1][0:1] < arr[idx][0:1];
+    }
+
     function isValidParlayList(arr) {
       return arr is list
         && arr.size() <= 8
@@ -92,7 +112,14 @@ service cloud.firestore {
         && isValidParlayLegAt(arr, 4)
         && isValidParlayLegAt(arr, 5)
         && isValidParlayLegAt(arr, 6)
-        && isValidParlayLegAt(arr, 7);
+        && isValidParlayLegAt(arr, 7)
+        && isParlayLegStrictlyAfterPrev(arr, 1)
+        && isParlayLegStrictlyAfterPrev(arr, 2)
+        && isParlayLegStrictlyAfterPrev(arr, 3)
+        && isParlayLegStrictlyAfterPrev(arr, 4)
+        && isParlayLegStrictlyAfterPrev(arr, 5)
+        && isParlayLegStrictlyAfterPrev(arr, 6)
+        && isParlayLegStrictlyAfterPrev(arr, 7);
     }
 
     function isValidRaceResult(r) {
@@ -125,17 +152,12 @@ service cloud.firestore {
         && isValidRaceSlot(results, '7');
     }
 
-    function isRaceOpen(results, key) {
-      return !(key in results)
-        || (results[key].f.size() == 0 && !results[key].void && !results[key].lock);
-    }
-
     function isParlayLegOpenAt(results, legs, idx) {
-      return idx >= legs.size() || isRaceOpen(results, legs[idx][0:1]);
+      return idx >= legs.size() || isRaceOpenIdx(results, int(legs[idx][0:1]));
     }
 
     function areBetRacesOpen(results, data) {
-      return (data.g != 'Parlay' && isRaceOpen(results, string(data.i)))
+      return (data.g != 'Parlay' && isRaceOpenIdx(results, data.i))
         || (data.g == 'Parlay'
           && isParlayLegOpenAt(results, data.l, 0)
           && isParlayLegOpenAt(results, data.l, 1)
@@ -145,6 +167,17 @@ service cloud.firestore {
           && isParlayLegOpenAt(results, data.l, 5)
           && isParlayLegOpenAt(results, data.l, 6)
           && isParlayLegOpenAt(results, data.l, 7));
+    }
+
+    function canReadLockedBet(results, data) {
+      return (data.maxRace == 0 && !isRaceOpenIdx(results, 0))
+        || (data.maxRace == 1 && !isRaceOpenIdx(results, 1))
+        || (data.maxRace == 2 && !isRaceOpenIdx(results, 2))
+        || (data.maxRace == 3 && !isRaceOpenIdx(results, 3))
+        || (data.maxRace == 4 && !isRaceOpenIdx(results, 4))
+        || (data.maxRace == 5 && !isRaceOpenIdx(results, 5))
+        || (data.maxRace == 6 && !isRaceOpenIdx(results, 6))
+        || (data.maxRace == 7 && !isRaceOpenIdx(results, 7));
     }
 
     function isValidRoom(data) {
@@ -166,19 +199,21 @@ service cloud.firestore {
     }
 
     function isValidBet(data) {
-      return data.keys().hasAll(['uid', 'i', 'g', 'a', 'p', 'l', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'i', 'g', 'a', 'p', 'l', 'createdAt'])
+      return data.keys().hasAll(['uid', 'i', 'g', 'a', 'p', 'l', 'maxRace', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'i', 'g', 'a', 'p', 'l', 'maxRace', 'createdAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.i is int && data.i >= 0 && data.i <= 7
+        && data.maxRace is int && data.maxRace >= 0 && data.maxRace <= 7
         && data.g is string && data.g in ['Win', 'Place', 'Show', 'Exacta', 'Trifecta', 'Quinella', 'Parlay']
         && data.a is int && data.a >= 100 && data.a <= 500000 && data.a % 100 == 0
         && isValidHorseList3(data.p)
+        && data.p.toSet().size() == data.p.size()
         && isValidParlayList(data.l)
         && (
-          (data.g == 'Parlay' && data.p.size() == 0 && data.l.size() >= 2 && data.l.size() <= 8)
-          || (data.g in ['Win', 'Place', 'Show'] && data.p.size() == 1 && data.l.size() == 0)
-          || (data.g in ['Exacta', 'Quinella'] && data.p.size() == 2 && data.l.size() == 0)
-          || (data.g == 'Trifecta' && data.p.size() == 3 && data.l.size() == 0)
+          (data.g == 'Parlay' && data.p.size() == 0 && data.l.size() >= 2 && data.l.size() <= 8 && string(data.maxRace) == data.l[data.l.size() - 1][0:1])
+          || (data.g in ['Win', 'Place', 'Show'] && data.p.size() == 1 && data.l.size() == 0 && data.maxRace == data.i)
+          || (data.g in ['Exacta', 'Quinella'] && data.p.size() == 2 && data.l.size() == 0 && data.maxRace == data.i)
+          || (data.g == 'Trifecta' && data.p.size() == 3 && data.l.size() == 0 && data.maxRace == data.i)
         )
         && data.createdAt == request.time;
     }
@@ -224,7 +259,11 @@ service cloud.firestore {
       match /bets/{betId} {
         allow get, list: if isAuthenticated()
           && isValidHexId(roomId)
-          && exists(/databases/$(database)/documents/rooms/$(roomId));
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && (
+            resource.data.uid == request.auth.uid
+            || canReadLockedBet(get(/databases/$(database)/documents/rooms/$(roomId)).data.results, resource.data)
+          );
         allow create: if isAuthenticated()
           && isValidHexId(roomId)
           && isValidHexId(betId)

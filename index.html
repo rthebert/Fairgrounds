@@ -690,39 +690,80 @@ function startListeners() {
     setSyncStatus('off', 'Offline');
   }));
 
-  // Listen to our own tickets and add shared queries only as races close.
-  const batches=new Map();
-  function listen(key,filter){
-    if(batches.has(key))return;
-    batches.set(key,[]);
-    unsubs.push(onSnapshot(query(betsRef,filter),snap=>{
-      const rows=[];
-      snap.forEach(d=>{
-        const b=d.data();
-        const row={id:d.id,uid:b.uid,i:b.i,g:b.g,a:b.a,p:b.p||[],l:(b.l||[]).map(decodeLeg),ts:b.createdAt?.toMillis?.()||0};
-        if(key==='mine' || (row.uid!==state.self && (row.g==='Parlay' ? key.startsWith('legs') : key.startsWith('race'))))rows.push(row);
-      });
-      batches.set(key,rows);
-      const seen=new Map();
-      for(const group of batches.values())for(const b of group)seen.set(b.id,b);
-      state.bets=[...seen.values()].sort((a,b)=>a.ts-b.ts);
-      saveCache();
-      setSyncStatus('live','Live');
-      safeRender();
-    },err=>{
-      handleFirestoreError(err,'list','rooms/'+room+'/bets');
-      setSyncStatus('off','Tickets offline');
-    }));
+  // Listen to our own tickets and reveal other players' tickets only once maxRace locks (keeping future parlay legs private).
+  let mineRows = [];
+  let lockedRows = [];
+  let lockedUnsub = null;
+  let lockedKey = '';
+  let lockedRetry = null;
+
+  function parseRow(d) {
+    const b = d.data();
+    return {
+      id: d.id,
+      uid: b.uid,
+      i: b.i,
+      g: b.g,
+      a: b.a,
+      p: b.p || [],
+      l: (b.l || []).map(decodeLeg),
+      maxRace: Number.isInteger(b.maxRace) ? b.maxRace : b.i,
+      ts: b.createdAt?.toMillis?.() || 0
+    };
   }
-  listen('mine',where('uid','==',state.self));
-  watchLocked=()=>fields.forEach((field,i)=>{
-    if(!locked(i))return;
-    listen('race'+i,where('i','==',i));
-    // A parlay's i is the race on screen at submission, possibly a different leg.
-    const keys=field.flatMap((_,j)=>['Win','Place','Show'].map(g=>encodeLeg([i,j+1,g])));
-    listen('legs'+i,where('l','array-contains-any',keys));
+
+  function mergeRows() {
+    const seen = new Map();
+    for (const b of lockedRows) seen.set(b.id, b);
+    for (const b of mineRows) seen.set(b.id, b);
+    state.bets = [...seen.values()].sort((a, b) => a.ts - b.ts);
+    saveCache();
+    setSyncStatus('live', 'Live');
+    safeRender();
+  }
+
+  unsubs.push(onSnapshot(query(betsRef, where('uid', '==', state.self)), snap => {
+    const rows = [];
+    snap.forEach(d => { const row = parseRow(d); if (valid(row)) rows.push(row); });
+    mineRows = rows;
+    mergeRows();
+  }, err => {
+    handleFirestoreError(err, 'list', 'rooms/' + room + '/bets(mine)');
+    setSyncStatus('off', 'Tickets offline');
+  }));
+
+  function subscribeLocked(force = false) {
+    const ids = fields.map((_, i) => i).filter(i => locked(i));
+    const nextKey = ids.join(',');
+    if (!force && nextKey === lockedKey && (lockedUnsub || !ids.length)) return;
+    lockedKey = nextKey;
+    if (lockedRetry) { clearTimeout(lockedRetry); lockedRetry = null; }
+    if (lockedUnsub) { try { lockedUnsub(); } catch {} lockedUnsub = null; }
+    if (!ids.length) {
+      if (lockedRows.length) { lockedRows = []; mergeRows(); }
+      return;
+    }
+    lockedUnsub = onSnapshot(query(betsRef, where('maxRace', 'in', ids)), snap => {
+      const rows = [];
+      snap.forEach(d => { const row = parseRow(d); if (valid(row) && row.uid !== state.self) rows.push(row); });
+      lockedRows = rows;
+      mergeRows();
+    }, err => {
+      handleFirestoreError(err, 'list', 'rooms/' + room + '/bets(locked:' + nextKey + ')');
+      if (err?.code === 'permission-denied') {
+        lockedRetry = setTimeout(() => subscribeLocked(true), 4000);
+      } else {
+        setSyncStatus('off', 'Tickets offline');
+      }
+    });
+  }
+
+  unsubs.push(() => {
+    if (lockedRetry) { clearTimeout(lockedRetry); lockedRetry = null; }
+    if (lockedUnsub) { try { lockedUnsub(); } catch {} lockedUnsub = null; }
   });
-  watchLocked();
+  watchLocked = () => subscribeLocked(false);
+  subscribeLocked(true);
 }
 
 function safeRender() {
@@ -831,11 +872,13 @@ async function renameSelf(rawName) {
 
 async function submit() {
   const b = makeBet();
+  if (b.g === 'Parlay') b.l.sort((a, c) => a[0] - c[0]);
   if (selections(b).some(([i])=>locked(i)))return say('Picks have locked for this race');
   if (!Number.isInteger(stake) || !valid(b) || !openBet(b) || b.a > balance(state.self)) {
     return say('Check your picks, stake and remaining balance');
   }
   const betId = hexId();
+  const maxRace = b.g === 'Parlay' ? b.l[b.l.length - 1][0] : b.i;
   const payload = {
     uid: state.self,
     i: b.g === 'Parlay' ? b.l[0][0] : b.i,
@@ -843,6 +886,7 @@ async function submit() {
     a: b.a,
     p: b.p,
     l: b.g === 'Parlay' ? b.l.map(encodeLeg) : [],
+    maxRace,
     createdAt: serverTimestamp()
   };
   const btn = $('bet');

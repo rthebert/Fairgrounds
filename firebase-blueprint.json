@@ -55,7 +55,7 @@
     },
     "Bet": {
       "title": "Play-Money Ticket",
-      "description": "An immutable play-money ticket placed by a player in a room.",
+      "description": "An immutable play-money ticket placed by a player in a room. Private to its owner until maxRace locks (5 minutes before scheduled post time or host lock).",
       "type": "object",
       "properties": {
         "uid": {
@@ -77,11 +77,15 @@
         },
         "p": {
           "type": "array",
-          "description": "Selected horse numbers (max 3) for non-parlay bets."
+          "description": "Distinct selected horse numbers (max 3) for non-parlay bets."
         },
         "l": {
           "type": "array",
-          "description": "Encoded parlay legs as 'raceIndex:horseNum:type' strings (max 8)."
+          "description": "Strictly ascending encoded parlay legs as 'raceIndex:horseNum:type' strings (2-8 for Parlay)."
+        },
+        "maxRace": {
+          "type": "integer",
+          "description": "Race index 0-7 controlling public reveal (equals i for single-race bets, or final leg race index for parlays)."
         },
         "createdAt": {
           "type": "string",
@@ -89,7 +93,7 @@
           "description": "Firestore server timestamp when ticket was placed."
         }
       },
-      "required": ["uid", "i", "g", "a", "p", "l", "createdAt"]
+      "required": ["uid", "i", "g", "a", "p", "l", "maxRace", "createdAt"]
     }
   },
   "firestore": {
@@ -103,7 +107,7 @@
     },
     "/rooms/{roomId}/bets/{betId}": {
       "schema": "Bet",
-      "description": "Immutable play-money tickets placed by players within a room."
+      "description": "Immutable play-money tickets private to their owner until maxRace locks."
     }
   }
 }
