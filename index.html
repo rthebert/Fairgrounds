@@ -26,9 +26,11 @@ nav{position:fixed;bottom:0;background:#fffef9;border-top:1px solid var(--line);
 .horses .out .odds{font:800 11px system-ui;letter-spacing:.04em;background:#d9dcd9;border-radius:6px;padding:5px}
 .horses .out .angle{color:#555}
 .horses .horse:disabled:not(.out){opacity:.8}
+#chooser{background:#faf8ee;color:#073c34;border:0;border-radius:18px;padding:18px;width:min(92vw,390px);max-height:90vh;max-height:90dvh;margin:auto;overflow:auto}#chooser::backdrop{background:#042c26bf}#options{display:grid;gap:8px;margin:14px 0}#options button{font-size:18px;border:1px solid #bd923d;overflow-wrap:anywhere}#plain{width:100%;overflow-wrap:anywhere;margin-top:10px}#chooser h2{font-size:25px;margin:8px 0}
 </style>
 <main><div id="app"></div><nav id="nav" hidden></nav></main>
 <div id="toast" role="status" aria-live="polite"></div>
+<dialog id="chooser" aria-labelledby="nameTitle"><div class="between"><b class="tag">Rail Club • Paddock</b><button class="quiet" onclick="$('chooser').close()">Back</button></div><h2 id="nameTitle">Your racing name</h2><small>Tap a name to use it on the board.</small><div id="options" aria-live="polite"></div><button class="primary" onclick="dealNames()">↻ Three more names</button><button id="plain" onclick="takeName()"></button></dialog>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
@@ -368,7 +370,105 @@ function decodeLeg(s) {
 }
 
 function pastPost(i) { return Date.now() >= POST_START + i * 1800000; }
-function raceRes(i) { return state?.results?.[String(i)] || state?.results?.[i]; }
+// Each device merges published results with the room's live host updates.
+let feed = {}, checking = false, checked = 'Checking results…';
+function parseResults(d) {
+  const out = {};
+  if (!d || !Array.isArray(d.void) || !d.scratches || !d.void.every(n => Number.isInteger(n) && n>=1 && n<=8)) throw Error('Invalid card');
+  fields.forEach((field,i)=>{
+    const f=d[i+1], s=d.scratches[i+1] ?? [], voided=d.void.includes(i+1);
+    const numbers=a=>Array.isArray(a) && new Set(a).size===a.length && a.every(n=>Number.isInteger(n) && !!field[n-1]);
+    if(!numbers(f)||!numbers(s)||![0,3].includes(f.length)||f.some(n=>s.includes(n)||officialScratch(i,n)||voided)) throw Error('Invalid result');
+    if(f.length||s.length||voided)out[i]={f,s,void:voided};
+  });
+  return out;
+}
+function raceRes(i) {
+  const local=state?.results?.[i], published=feed[i];
+  if(!published)return local;
+  const final=published.f.length || published.void;
+  const s=[...new Set([...(local?.s||[]),...published.s])].filter(n=>!published.f.includes(n));
+  return final ? {...published,s,lock:true,open:false} : {...local,s};
+}
+const combined=()=>fields.map((_,i)=>raceRes(i));
+async function refreshResults(manual=false){
+  if(checking||!state)return;
+  checking=true;
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+  try{
+    const response=await fetch('./results.json?t='+Date.now(),{cache:'no-store',signal:controller.signal});
+    if(!response.ok)throw Error('Unavailable');
+    const data=parseResults(await response.json());
+    const prev=combined(),old=JSON.stringify(feed);
+    feed=data;state.published=data;saveCache();
+    checked='Checked '+new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    if(JSON.stringify(feed)!==old){
+      checkCelebration(prev,combined());
+      picks=picks.filter(n=>!scratched(r,n));
+      legs=legs.filter(([i,n])=>!scratched(i,n));
+      if(feed[edit]?.f.length||feed[edit]?.void){
+        finish=[...feed[edit].f];scratch=scratchList(edit);
+      }else{
+        scratch=[...new Set([...scratch,...(feed[edit]?.s||[])])];
+        finish=finish.filter(n=>!scratched(edit,n));
+      }
+      safeRender();
+    }
+    if(manual)say('Results checked • '+combined().filter(x=>x?.f?.length||x?.void).length+' of 8 final');
+  }catch{
+    checked='Check failed • Retry';
+    if(manual)say('Could not refresh. Keeping the last results.');
+  }finally{
+    clearTimeout(timeout);checking=false;
+    if($('checked'))$('checked').textContent=checked;
+  }
+}
+
+// Build the choices locally. No list of participants is shipped to the browser.
+function racingDeck(input){
+  const full=input.trim().split(/\s+/)[0];
+  const nick=full.slice(0,7).replace(/[\uD800-\uDBFF]$/,'');
+  const short=nick.replace(/^(.{2,3}?)(?:an|ey|is|eb|er|ian|ton|son|ie|y)$/i,'$1');
+  const seed=/vis$/i.test(full)?nick.slice(0,3):/leb$/i.test(full)?nick.slice(0,3):nick.length>5 ? nick.slice(0,full.length>7?5:3) : (short.length>=2?short:nick);
+  const list=['# by a Nose','# on the Rail','# in a Flash','# Takes Off','# Runs Wild','# at the Wire','# on the Fly','# Says Neigh','# the Great','# in Front','# by a Mile','# After Dark','# Goes West','# Unbridled','# in Motion','# on Fire','# the Bold','# in Stride','# on Turf','# Takes All','# at Dawn','# in Luck','# in a Hurry','# on a Roll'];
+  const wordplay=['@ and Behold','Ready Set @','@ the Distance','@ Me Maybe','@ or Shine','@ and Seek','@ the Odds','@ It Again','Born to @','@ in the Saddle','@ to the Finish','@ and Roll'];
+  const format=s=>s.replace('#',()=>nick).replace('@',()=>seed);
+  const rhyme=[
+    [/ace$/i,['# Against Time','Saving #','# the Stakes','# Yourself','Amazing Pace','Full of #']],
+    [/en$/i,['# and Tonic','# for the Win','# out of Ten','# in a Million','# It to Win It']],
+    [/yan$/i,['@ Hard','# or Shine','Let It @','@ Me a River','@ and Mighty']],
+    [/ney$/i,['Sunny @ Up','@ Happens','@ by @','@ Down Please','West @ Story']],
+    [/vis$/i,['# of Thunder','Carpe #','# Off','Happy #','# of Glory']],
+    [/ian$/i,['@ Cross Country','@ and Tell','@ the Line','@ Me Luck','@ on a Mission']],
+    [/leb$/i,['@e Force Winds','@e of the Wild','@e Me Maybe','@e to the Post','@e It a Day']]
+  ].find(([re])=>re.test(full))?.[1]||[];
+  const pool=[...new Set([...rhyme,...wordplay,...list].map(format).filter(s=>s.length<=20))];
+  return pool.length>=24?pool.slice(0,24):list.map(x=>x.replace('#',()=>Array.from(nick.slice(0,6)).join('')));
+}
+let barn;
+function showNames(editing=false){
+  const original=$(editing?'rename':'name').value.trim().slice(0,20);
+  if(!original)return say('Enter your name first');
+  barn={original,editing,left:[],shown:[]};
+  dealNames();$('chooser').showModal()
+}
+function dealNames(){
+  if(!barn.left.length){
+    const deck=racingDeck(barn.original);
+    for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+    barn.left=deck.filter(n=>!barn.shown.includes(n)).concat(barn.shown)
+  }
+  barn.shown=barn.left.splice(0,3);
+  $('options').innerHTML=barn.shown.map((n,i)=>`<button type="button" onclick="takeName(${i})">${esc(n)}</button>`).join('');
+  $('plain').textContent='Use '+barn.original;
+  $('chooser').scrollTop=0
+}
+function takeName(i){
+  const choice=i===undefined?barn.original:barn.shown[i];
+  $('chooser').close();
+  return barn.editing?renameSelf(choice):createOrJoin(choice);
+}
+
 function locked(i) {
   const res = raceRes(i);
   if (res?.f?.length || res?.void || res?.lock) return true;
@@ -376,6 +476,7 @@ function locked(i) {
   return pastPost(i);
 }
 function officialScratch(i,n) { return !!officialOut[i]?.includes(n); }
+function confirmedOut(i,n){return officialScratch(i,n)||!!feed[i]?.s.includes(n)}
 function scratchList(i) { return [...new Set([...(officialOut[i] || []), ...(raceRes(i)?.s || [])])]; }
 function scratched(i, n) { return officialScratch(i,n) || !!raceRes(i)?.s?.includes(n); }
 function horse(i, n) { return fields[i][n - 1][0]; }
@@ -493,7 +594,7 @@ function startListeners() {
       return;
     }
     const d = snap.data();
-    const prevResults = state.results || {};
+    const prevResults = combined();
     state.owner = d.owner;
     state.rev = d.rev || 0;
     state.results = d.results || {};
@@ -501,7 +602,7 @@ function startListeners() {
     picks = picks.filter(n => !scratched(r,n));
     legs = legs.filter(([i,n]) => !scratched(i,n));
     if (before > picks.length + legs.length) say("Scratched picks removed. Review your ticket.");
-    checkCelebration(prevResults, state.results);
+    checkCelebration(prevResults, combined());
     if (edit >= 0 && edit < 8) {
       finish = [...(raceRes(edit)?.f || [])];
       scratch = scratchList(edit);
@@ -726,6 +827,7 @@ function cleanResultEntry(entry) {
 
 async function post(action) {
   if (!host()) return;
+  if(feed[edit]?.f.length || feed[edit]?.void)return say('Published result is final');
   const k = String(edit);
   const prev = cleanResultEntry(state.results[k]);
   let next = { ...prev };
@@ -752,7 +854,7 @@ async function post(action) {
     next.s = [...scratch];
   }
   if (action === 'finish') {
-    if (finish.some(n => scratch.includes(n) || officialScratch(edit,n))) return say('Remove scratched finishers');
+    if (finish.some(n => scratch.includes(n) || confirmedOut(edit,n))) return say('Remove scratched finishers');
     if (finish.length !== 3 || !confirm('Race ' + (edit + 1) + ' finish: ' + finish.join(' → ') + '. Settle all tickets?')) return;
     next = { f: [...finish], s: [...scratch], void: false, lock: true, open: false };
   }
@@ -980,7 +1082,7 @@ function toggleFinish(n) {
   render();
 }
 function toggleScratch(n) {
-  if (officialScratch(edit,n) || finish.includes(n)) return;
+  if (confirmedOut(edit,n) || finish.includes(n)) return;
   if (scratch.includes(n)) scratch = scratch.filter(x => x !== n);
   else scratch.push(n);
   render();
@@ -989,6 +1091,7 @@ function toggleScratch(n) {
 function results() {
   const res = raceRes(edit);
   const isLocked = locked(edit);
+  if(feed[edit]?.f.length || feed[edit]?.void) return '<h2>Race desk</h2>'+strip(edit,'selectRace')+'<div class="box">Published result • '+(feed[edit].void?'Void':feed[edit].f.map(num).join(' → '))+'</div>';
   const lockLabel = res?.void
     ? 'Undo void & reopen'
     : res?.f?.length
@@ -1001,7 +1104,7 @@ function results() {
     strip(edit, 'selectRace') +
     `<div class="between"><h3>Race ${edit + 1} · ${times[edit]} PM</h3><button class="quiet" onclick="post('lock')">${lockLabel}</button></div>
     <p>${finish.map((n, j) => ['1st', '2nd', '3rd'][j] + ' ' + num(n)).join('  ') || 'Tap the winner first'}</p>
-    ${fields[edit].map(([h], j) => `<div class="between line"><button class="horse ${finish.includes(j + 1) ? 'selected' : ''}" ${scratch.includes(j + 1) ? 'disabled' : ''} onclick="toggleFinish(${j + 1})">${num(j + 1)}<span>${h}</span>${finish.includes(j + 1) ? '#' + (finish.indexOf(j + 1) + 1) : ''}</button><button class="quiet ${scratch.includes(j + 1) ? 'on' : ''}" ${officialScratch(edit,j+1) || finish.includes(j + 1) ? 'disabled' : ''} onclick="toggleScratch(${j + 1})">${officialScratch(edit,j+1) ? 'Scratched' : scratch.includes(j + 1) ? 'Undo' : 'Scratch'}</button></div>`).join('')}
+    ${fields[edit].map(([h], j) => `<div class="between line"><button class="horse ${finish.includes(j + 1) ? 'selected' : ''}" ${scratch.includes(j + 1) ? 'disabled' : ''} onclick="toggleFinish(${j + 1})">${num(j + 1)}<span>${h}</span>${finish.includes(j + 1) ? '#' + (finish.indexOf(j + 1) + 1) : ''}</button><button class="quiet ${scratch.includes(j + 1) ? 'on' : ''}" ${confirmedOut(edit,j+1) || finish.includes(j + 1) ? 'disabled' : ''} onclick="toggleScratch(${j + 1})">${confirmedOut(edit,j+1) ? 'Scratched' : scratch.includes(j + 1) ? 'Undo' : 'Scratch'}</button></div>`).join('')}
     <p><button class="primary" onclick="post('finish')" ${finish.length !== 3 ? 'disabled' : ''}>Save official finish</button></p>
     <div class="flex"><button onclick="post('scratch')">Save scratches</button><button class="danger" onclick="post('void')">Void race</button></div>
     <p class="small">Scratches and void races refund every affected ticket, including parlays. Clearing a finish recalculates all balances live.</p>`;
@@ -1021,6 +1124,7 @@ function roomPanel() {
       <input id="rename" maxlength="20" required value="${esc(me()?.name || '')}" aria-label="Your display name">
       <button style="flex:0 0 auto" type="submit">Save</button>
     </form>
+    <button class="primary" style="margin-top:10px" onclick="showNames(true)">Suggest 3 racing names</button>
   </div>
   <div class="box">
     <h3>How to play</h3>
@@ -1028,7 +1132,7 @@ function roomPanel() {
     <p>Choose a race, ticket type, horse and stake. For parlays, pick Win, Place or Show before tapping a horse in each race. Cancel any ticket while its races are still open.</p>
     <h3>Game payouts</h3>
     <p>At 6–1 a $2 win returns $14 including stake. Place uses half the profit odds and show uses a third. Exactas, trifectas and parlays multiply each pick’s return factor. Quinellas halve the exacta return. Rounded to cents.</p>
-    <p>The host posts finishes live from Race Desk. Scratched horses or void races refund the full ticket.</p>
+    <p>Official results are checked hourly starting at 12:55 PM CT. Phones refresh each minute. The host can post earlier in Results. Published results take priority. Scratched horses or void races refund the full ticket.</p>
     <small>Dec 27, 2026 • Fair Grounds, New Orleans • Central time • Morning lines verified against Equibase.</small>
   </div>`;
 }
@@ -1044,17 +1148,17 @@ function welcome() {
   const last = localStorage.getItem('rail27f-last');
   $('nav').hidden = true;
   $('nav').style.display = 'none';
-  $('app').innerHTML = `<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">№ 01</span></div><h1>Rail Club</h1></header>${art}
+  $('app').innerHTML = `<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">Race notes • v3</span></div><h1>Rail Club</h1></header>${art}
   <div class="welcome">
     <div class="tag">Fair Grounds • 8 races • First post 12:45 PM CT</div>
     <h2>${room ? 'Join the family.' : 'A day at the races.'}</h2>
     <p>Start with $100 in play money. Pick your horses, follow live finishes, and see who tops the board.</p>
     ${!room && last ? `<button class="primary" style="margin-bottom:10px" onclick="location.hash='room=${last}'">Resume my game</button>` : ''}
-    <form class="box" onsubmit="event.preventDefault();createOrJoin($('name').value)">
+    <form class="box" onsubmit="event.preventDefault();showNames()">
       <label for="name">Your display name</label>
       <input id="name" required maxlength="20" autocomplete="given-name" placeholder="First name or nickname">
       <div class="spacer"></div>
-      <button id="joinBtn" class="primary">${room ? 'Join game' : 'Start a family game'} →</button>
+      <button id="joinBtn" class="primary">Pick a racing name →</button>
       ${room ? `<button type="button" class="link-btn" style="width:100%;margin-top:8px" onclick="location.href=location.href.split('#')[0]">Or start a new family game</button>` : ''}
     </form>
     <details class="box">
@@ -1093,7 +1197,7 @@ function render() {
     </div>
     <div id="countdown" class="countdown">${countdownText()}</div>
   </header>
-  <div class="pad">${celebHtml}${
+  <div class="pad">${['Board','Results','Races'].includes(tab)?`<div class="between" style="margin-bottom:10px"><small id="checked">${checked}</small><button class="quiet" onclick="refreshResults(true)">↻ Refresh results</button></div>`:''}${celebHtml}${
     tab === 'Races' ? races()
     : tab === 'Tickets' ? ticketsView()
     : tab === 'Board' ? board()
@@ -1128,6 +1232,8 @@ async function loadRoom(justCreated = false) {
   if (!state && cached) state = cached;
   if (!state) return welcome();
 
+  feed = state.published || {};
+  refreshResults();
   const next = fields.findIndex((_, i) => !locked(i));
   r = edit = next === -1 ? 7 : next;
   scratch = scratchList(edit);
@@ -1152,7 +1258,7 @@ async function loadRoom(justCreated = false) {
 // Expose UI handlers for inline event attributes
 Object.assign(window, {
   $, go, choose, submit, cancel, post, selectRace, toggleFinish, toggleScratch,
-  createOrJoin, renameSelf, shareInvite, setStake, customStake,
+  createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, refreshResults, setStake, customStake,
   pickRace: i => { r = i; picks = []; render(); },
   pickBoardRace: i => { boardRace = i; render(); },
   setGame: g => { game = g; picks = []; legs = []; render(); },
@@ -1163,6 +1269,8 @@ Object.assign(window, {
   dismissCeleb: () => { celebration = null; render(); }
 });
 
+setInterval(()=>{if(!document.hidden)refreshResults()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshResults()});
 setInterval(updateCountdown, 15000);
 window.addEventListener('hashchange', () => location.reload());
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
