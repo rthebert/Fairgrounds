@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23063e35'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-weight='bold' font-size='20' fill='%23ffc963'%3ER%3C/text%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eeeade;color:#123d34;font:16px system-ui,sans-serif;--green:#063e35;--gold:#ffc963;--line:#dfdfd2}main{max-width:580px;margin:auto;background:#faf8ef;min-height:100dvh;padding-bottom:110px}
-header{background:var(--green);color:#fff9e8;padding:20px 18px 16px;border-bottom:4px solid var(--gold)}
+header{background:var(--green);color:#fff9e8;padding:calc(20px + env(safe-area-inset-top)) 18px 16px;border-bottom:4px solid var(--gold)}
 h1,h2,h3,p{margin:0}h1,h2,h3,.amount{font-family:Georgia,serif;letter-spacing:-.04em}h1{font-size:36px;font-style:italic}h2{font-size:28px}h3{font-size:22px}p,li{line-height:1.5}p{margin:9px 0}small,.small{font-size:13px;line-height:1.45;color:#455b51}small{display:block}header small{color:#c2e0d5}.tag{font-size:11px;letter-spacing:.12em;font-weight:800;text-transform:uppercase}header .tag,.gold{color:var(--gold)}
 button,input,select{font:inherit;color:inherit;border:1px solid #cfd6ca;border-radius:12px;background:#fffef9;min-height:45px;padding:10px;font-weight:650;min-width:0}button{cursor:pointer;touch-action:manipulation}button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:default}button.on,.primary{background:var(--green);color:white;border-color:var(--green)}.primary,.yellow{width:100%;padding:14px}.yellow{background:var(--gold);border:0;color:#163d32}.flex,.between,nav,.grid,.scroll{display:flex;align-items:center;gap:8px}.between{justify-content:space-between}.grid{display:grid;grid-template-columns:repeat(3,1fr)}.scroll{overflow-x:auto;padding:13px 0;scrollbar-width:none}.scroll button{flex:0 0 76px;padding:9px 4px}.scroll button small{font-size:11px;color:inherit}.wrap{flex-wrap:wrap}.flex>*{flex:1}.pad{padding:16px}.box,.slip{background:#fffef9;border:1px solid var(--line);padding:15px;border-radius:18px;margin:12px 0}.slip{background:#e3efe6;border:1px solid #bfd6ca}.amount{font-size:30px;font-weight:bold;font-variant-numeric:tabular-nums}.num{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:9px;font:bold 21px Georgia;box-shadow:inset 0 0 0 1px #0002;flex:none}.horse{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 8px}.horse.selected{background:#dcefe1;box-shadow:inset 4px 0 #137057}.horse span:nth-child(2){flex:1;overflow-wrap:anywhere}.horse small{font-weight:450}.odds{font:bold 19px Georgia}.horses{border-radius:15px;overflow:hidden;border:1px solid var(--line);margin:12px 0}.horses>*:last-child{border-bottom:0}
 nav{position:fixed;bottom:0;background:#fffef9;border-top:1px solid var(--line);width:100%;max-width:580px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));gap:3px;z-index:4}nav button{flex:1;font-size:clamp(10px,3vw,12px);border:none;padding:6px 0}nav svg{display:block;margin:0 auto 3px}input,select{width:100%}label{display:block;font-weight:650;margin:12px 0 6px}details{margin:13px 0}summary{cursor:pointer;font-weight:700;padding:6px 0}.pill{padding:5px 10px;border-radius:30px;background:#e5ebdf;font-weight:700;font-size:12px;white-space:nowrap}.quiet{font-size:13px;padding:7px 10px;min-height:39px}.right{text-align:right}.winner{background:#ffedbd;border-color:#e2ba55}.line{padding:12px 0;border-bottom:1px dashed #cdd5c9}.line:last-child{border:0}.name{overflow-wrap:anywhere}.muted{color:#5a6861}.error{color:#9b381d}#toast{position:fixed;bottom:98px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#142c26;color:white;padding:13px 17px;border-radius:14px;z-index:10;box-shadow:0 6px 20px #0003}#toast:empty{display:none}a{color:#126553}header button{background:#ffffff13;color:#fff;border-color:#ffffff40}.hero{width:100%;display:block;background:#063e35}.welcome{padding:22px}.welcome h2{font-size:34px}.welcome .box{padding:18px}.mini{font-size:13px}.grid button{padding:9px 1px;font-size:14px}.receipt{border-left:4px solid #c19335}.result{font-weight:800;color:#157453}.picked{font-size:12px;color:#086247}.danger{color:#9b381d}.spacer{height:10px}button:focus-visible{outline:3px solid #d3921a}
@@ -262,7 +262,7 @@ function saveCache() {
   if (!state || !room) return;
   try {
     localStorage.setItem(key(), JSON.stringify(state));
-    localStorage.setItem('rail-last', room);
+    localStorage.setItem('rail27f-last', room);
   } catch {}
 }
 function url() { return location.href.split('#')[0] + '#room=' + room; }
@@ -956,7 +956,7 @@ function watchFilm() {
 }
 
 function welcome() {
-  const last = localStorage.getItem('rail-last');
+  const last = localStorage.getItem('rail27f-last');
   $('nav').hidden = true;
   $('nav').style.display = 'none';
   $('app').innerHTML = `<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">№ 01</span></div><h1>Rail Club</h1></header>${art}
@@ -970,6 +970,7 @@ function welcome() {
       <input id="name" required maxlength="20" autocomplete="given-name" placeholder="First name or nickname">
       <div class="spacer"></div>
       <button id="joinBtn" class="primary">${room ? 'Join game' : 'Start a family game'} →</button>
+      ${room ? `<button type="button" class="link-btn" style="width:100%;margin-top:8px" onclick="location.href=location.href.split('#')[0]">Or start a new family game</button>` : ''}
     </form>
     <details class="box">
       <summary>Watch the family tutorial (5:03)</summary>
