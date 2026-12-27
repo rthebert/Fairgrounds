@@ -115,6 +115,19 @@ function ticket(b,j){
  let [s,v]=settle(b);
  return `<div class="box receipt"><div class="between"><b>${b.g==='Parlay'?'':('R'+(b.i+1)+' · ')}${b.g}</b><span class="pill">${s}${v?' '+money(v):''}</span></div><p>${describe(b)}</p><small>Stake ${money(b.a)} · Potential return ${money(Math.round(b.a*factor(b)))}</small>${j!==undefined&&openBet(b)?'<button class="quiet" onclick="cancel('+j+')">Cancel ticket</button>':''}</div>`
 }
+function winStake(){
+ const amounts=[2,5,10,20];
+ if(!amounts.includes(stake)&&Number.isInteger(stake)&&stake>=1&&stake<=100)amounts.push(stake);
+ return `<div class="between"><b>Play stake</b><button type="button" style="background:none;border:none;text-decoration:underline;font-size:14px" onclick="customWinStake()">Other amount</button></div>
+ <div class="flex" role="group" aria-label="Win stake">${amounts.map(n=>`<button type="button" class="${stake===n?'on':''}" aria-pressed="${stake===n}" onclick="stake=${n};render()">$${n}</button>`).join('')}</div>`
+}
+function customWinStake(){
+ const value=prompt('Enter a whole dollar amount from $1 to $100',String(stake));
+ if(value===null)return;
+ const amount=Number(value);
+ if(!Number.isInteger(amount)||amount<1||amount>100)return say('Choose a whole dollar amount from $1 to $100');
+ stake=amount;render()
+}
 function races(){
  let b=makeBet(),f=state.results[r]?.f||[],par=game==='Parlay';
  return strip(r,'r=INDEX;picks=[];render()')+
@@ -130,7 +143,7 @@ function races(){
  ${(!locked(r)||par)?`<div class="slip"><div class="between"><h3>${game} ticket</h3><button class="quiet" onclick="legs=[];picks=[];render()">Clear</button></div>
  <p class="mini">${describe(b)||'No selections yet'}</p>
  ${par?legs.map(([i])=>`<button class="quiet" onclick="legs=legs.filter(x=>x[0]!==${i});render()">R${i+1} ×</button>`).join(' '):''}
- <label for="stake">Play stake • whole dollars</label><div class="flex">${[2,5,10,20].map(n=>`<button onclick="stake=${n};render()">$${n}</button>`).join('')}<input type="number" inputmode="numeric" min="1" max="100" id="stake" value="${stake||''}" oninput="stake=Number(this.value);quote()"></div><p id="quote"></p><button class="primary" id="bet" onclick="submit()">Submit ticket</button></div>`:''}
+ ${game==='Win'?winStake():`<label for="stake">Play stake • whole dollars</label><div class="flex">${[2,5,10,20].map(n=>`<button onclick="stake=${n};render()">$${n}</button>`).join('')}<input type="number" inputmode="numeric" min="1" max="100" id="stake" value="${stake||''}" oninput="stake=Number(this.value);quote()"></div>`}<p id="quote"></p><button class="primary" id="bet" onclick="submit()">Submit ticket</button></div>`:''}
  <small>Play money only • Fixed game odds. Check the track screens for changes. Picks close at scheduled post time.</small>`
 }
 function quote(){
