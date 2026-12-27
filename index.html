@@ -27,10 +27,22 @@ nav{position:fixed;bottom:0;background:#fffef9;border-top:1px solid var(--line);
 .horses .out .angle{color:#555}
 .horses .horse:disabled:not(.out){opacity:.8}
 #chooser{background:#faf8ee;color:#073c34;border:0;border-radius:18px;padding:18px;width:min(92vw,390px);max-height:90vh;max-height:90dvh;margin:auto;overflow:auto}#chooser::backdrop{background:#042c26bf}#options{display:grid;gap:8px;margin:14px 0}#options button{font-size:18px;border:1px solid #bd923d;overflow-wrap:anywhere}#plain{width:100%;overflow-wrap:anywhere;margin-top:10px}#chooser h2{font-size:25px;margin:8px 0}
+#options .choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+#options .editName{font-size:15px;padding:8px 13px;background:#efeada;border-color:transparent}
+#nameEditor input{width:100%;margin:12px 0 6px;font-size:18px}
+#nameEditor .primary{margin:14px 0 8px}
+#nameEditor .quiet{width:100%}
 </style>
 <main><div id="app"></div><nav id="nav" hidden></nav></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<dialog id="chooser" aria-labelledby="nameTitle"><div class="between"><b class="tag">Rail Club • Paddock</b><button class="quiet" onclick="$('chooser').close()">Back</button></div><h2 id="nameTitle">Your racing name</h2><small>Tap a name to use it on the board.</small><div id="options" aria-live="polite"></div><button class="primary" onclick="dealNames()">↻ Three more names</button><button id="plain" onclick="takeName()"></button></dialog>
+<dialog id="chooser" aria-labelledby="nameTitle"><div class="between"><b class="tag">Rail Club • Paddock</b><button class="quiet" onclick="$('chooser').close()">Back</button></div><h2 id="nameTitle">Your racing name</h2><div id="nameList"><small>Tap a name to use it or edit it first.</small><div id="options" aria-live="polite"></div><button class="primary" onclick="dealNames()">↻ Three more names</button><button id="plain" onclick="takeName()"></button></div>
+<form hidden id="nameEditor" onsubmit="event.preventDefault();saveRacingName()">
+<label for="customName">Edit your suggestion</label>
+<input id="customName" autocomplete="off" maxlength="20" required oninput="countName()" enterkeyhint="done" aria-describedby="nameCount">
+<small id="nameCount"></small>
+<button class="primary" id="useCustom" type="submit">Use this name</button>
+<button class="quiet" type="button" onclick="editChoice()">Back to suggestions</button>
+</form></dialog>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
@@ -450,7 +462,7 @@ function showNames(editing=false){
   const original=$(editing?'rename':'name').value.trim().slice(0,20);
   if(!original)return say('Enter your name first');
   barn={original,editing,left:[],shown:[]};
-  dealNames();$('chooser').showModal()
+  editChoice();dealNames();$('chooser').showModal()
 }
 function dealNames(){
   if(!barn.left.length){
@@ -459,12 +471,38 @@ function dealNames(){
     barn.left=deck.filter(n=>!barn.shown.includes(n)).concat(barn.shown)
   }
   barn.shown=barn.left.splice(0,3);
-  $('options').innerHTML=barn.shown.map((n,i)=>`<button type="button" onclick="takeName(${i})">${esc(n)}</button>`).join('');
+  $('options').innerHTML=barn.shown.map((n,i)=>`<div class="choice"><button type="button" onclick="takeName(${i})">${esc(n)}</button><button type="button" class="editName" aria-label="Edit ${esc(n)}" onclick="editChoice(${i})">Edit</button></div>`).join('');
   $('plain').textContent='Use '+barn.original;
   $('chooser').scrollTop=0
 }
+function editChoice(i){
+  const editing=i!==undefined;
+  $('nameList').hidden=editing;
+  $('nameEditor').hidden=!editing;
+  if(!editing){
+    if($('chooser').open)$('options').querySelector('button')?.focus();
+    return;
+  }
+  const input=$('customName');
+  input.value=barn.shown[i];
+  countName();
+  input.focus();
+  input.setSelectionRange(input.value.length,input.value.length);
+}
+function countName(){
+  const value=$('customName').value;
+  $('nameCount').textContent=value.length+' / 20 characters';
+  $('useCustom').disabled=!value.trim()||value.length>20;
+}
+function saveRacingName(){
+  const name=$('customName').value.trim();
+  if(name && name.length<=20)return applyName(name);
+}
 function takeName(i){
   const choice=i===undefined?barn.original:barn.shown[i];
+  return applyName(choice);
+}
+function applyName(choice){
   $('chooser').close();
   return barn.editing?renameSelf(choice):createOrJoin(choice);
 }
@@ -1258,7 +1296,7 @@ async function loadRoom(justCreated = false) {
 // Expose UI handlers for inline event attributes
 Object.assign(window, {
   $, go, choose, submit, cancel, post, selectRace, toggleFinish, toggleScratch,
-  createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, refreshResults, setStake, customStake,
+  createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, editChoice, countName, saveRacingName, refreshResults, setStake, customStake,
   pickRace: i => { r = i; picks = []; render(); },
   pickBoardRace: i => { boardRace = i; render(); },
   setGame: g => { game = g; picks = []; legs = []; render(); },
