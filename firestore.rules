@@ -169,15 +169,30 @@ service cloud.firestore {
           && isParlayLegOpenAt(results, data.l, 7));
     }
 
+    function isRaceIdxLocked(results, idx) {
+      return (idx == 0 && !isRaceOpenIdx(results, 0))
+        || (idx == 1 && !isRaceOpenIdx(results, 1))
+        || (idx == 2 && !isRaceOpenIdx(results, 2))
+        || (idx == 3 && !isRaceOpenIdx(results, 3))
+        || (idx == 4 && !isRaceOpenIdx(results, 4))
+        || (idx == 5 && !isRaceOpenIdx(results, 5))
+        || (idx == 6 && !isRaceOpenIdx(results, 6))
+        || (idx == 7 && !isRaceOpenIdx(results, 7));
+    }
+
     function canReadLockedBet(results, data) {
-      return (data.maxRace == 0 && !isRaceOpenIdx(results, 0))
-        || (data.maxRace == 1 && !isRaceOpenIdx(results, 1))
-        || (data.maxRace == 2 && !isRaceOpenIdx(results, 2))
-        || (data.maxRace == 3 && !isRaceOpenIdx(results, 3))
-        || (data.maxRace == 4 && !isRaceOpenIdx(results, 4))
-        || (data.maxRace == 5 && !isRaceOpenIdx(results, 5))
-        || (data.maxRace == 6 && !isRaceOpenIdx(results, 6))
-        || (data.maxRace == 7 && !isRaceOpenIdx(results, 7));
+      return ('maxRace' in data && (
+          (data.maxRace == 0 && !isRaceOpenIdx(results, 0))
+          || (data.maxRace == 1 && !isRaceOpenIdx(results, 1))
+          || (data.maxRace == 2 && !isRaceOpenIdx(results, 2))
+          || (data.maxRace == 3 && !isRaceOpenIdx(results, 3))
+          || (data.maxRace == 4 && !isRaceOpenIdx(results, 4))
+          || (data.maxRace == 5 && !isRaceOpenIdx(results, 5))
+          || (data.maxRace == 6 && !isRaceOpenIdx(results, 6))
+          || (data.maxRace == 7 && !isRaceOpenIdx(results, 7))
+        ))
+        || (!('maxRace' in data) && data.g != 'Parlay' && isRaceIdxLocked(results, data.i))
+        || (!('maxRace' in data) && data.g == 'Parlay' && data.l.size() >= 2 && !isRaceOpenIdx(results, int(data.l[data.l.size() - 1][0:1])));
     }
 
     function isValidRoom(data) {
@@ -199,21 +214,21 @@ service cloud.firestore {
     }
 
     function isValidBet(data) {
-      return data.keys().hasAll(['uid', 'i', 'g', 'a', 'p', 'l', 'maxRace', 'createdAt'])
+      return data.keys().hasAll(['uid', 'i', 'g', 'a', 'p', 'l', 'createdAt'])
         && data.keys().hasOnly(['uid', 'i', 'g', 'a', 'p', 'l', 'maxRace', 'createdAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.i is int && data.i >= 0 && data.i <= 7
-        && data.maxRace is int && data.maxRace >= 0 && data.maxRace <= 7
+        && (!('maxRace' in data) || (data.maxRace is int && data.maxRace >= 0 && data.maxRace <= 7))
         && data.g is string && data.g in ['Win', 'Place', 'Show', 'Exacta', 'Trifecta', 'Quinella', 'Parlay']
         && data.a is int && data.a >= 100 && data.a <= 500000 && data.a % 100 == 0
         && isValidHorseList3(data.p)
         && data.p.toSet().size() == data.p.size()
         && isValidParlayList(data.l)
         && (
-          (data.g == 'Parlay' && data.p.size() == 0 && data.l.size() >= 2 && data.l.size() <= 8 && string(data.maxRace) == data.l[data.l.size() - 1][0:1])
-          || (data.g in ['Win', 'Place', 'Show'] && data.p.size() == 1 && data.l.size() == 0 && data.maxRace == data.i)
-          || (data.g in ['Exacta', 'Quinella'] && data.p.size() == 2 && data.l.size() == 0 && data.maxRace == data.i)
-          || (data.g == 'Trifecta' && data.p.size() == 3 && data.l.size() == 0 && data.maxRace == data.i)
+          (data.g == 'Parlay' && data.p.size() == 0 && data.l.size() >= 2 && data.l.size() <= 8 && (!('maxRace' in data) || string(data.maxRace) == data.l[data.l.size() - 1][0:1]))
+          || (data.g in ['Win', 'Place', 'Show'] && data.p.size() == 1 && data.l.size() == 0 && (!('maxRace' in data) || data.maxRace == data.i))
+          || (data.g in ['Exacta', 'Quinella'] && data.p.size() == 2 && data.l.size() == 0 && (!('maxRace' in data) || data.maxRace == data.i))
+          || (data.g == 'Trifecta' && data.p.size() == 3 && data.l.size() == 0 && (!('maxRace' in data) || data.maxRace == data.i))
         )
         && data.createdAt == request.time;
     }
