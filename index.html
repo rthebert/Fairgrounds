@@ -395,11 +395,8 @@ function decodeLeg(s) {
   return [Number(i), Number(n), g];
 }
 
-const cutoff = i => POST_START + i*1800000 - 5*60000;
-const lockTime = i => times[i].replace(/:(\d+)/,(_,m)=>':'+String(+m-5).padStart(2,'0'))+' PM CT';
-function pastPost(i) { return Date.now() >= cutoff(i); }
 function lockMessage(i){
-  return locked(i) ? 'Picks locked • See Board' : 'Picks lock at '+lockTime(i);
+  return locked(i) ? 'Picks locked • See Board' : 'Open for picks • Post ' + times[i] + ' PM CT';
 }
 // Each device merges published results with the room's live host updates.
 let feed = {}, checking = false, checked = 'Checking results…';
@@ -528,9 +525,7 @@ function applyName(choice){
 
 function locked(i) {
   const res = raceRes(i);
-  if (res?.f?.length || res?.void || res?.lock) return true;
-
-  return pastPost(i);
+  return !!(res?.f?.length || res?.void || res?.lock);
 }
 function officialScratch(i,n) { return !!officialOut[i]?.includes(n); }
 function confirmedOut(i,n){return officialScratch(i,n)||!!feed[i]?.s.includes(n)}
@@ -566,7 +561,6 @@ function factor(b) {
 }
 function settle(b) {
   const list = selections(b);
-  if (b.ts && list.some(([i])=>b.ts>=cutoff(i))) return ['Refund',b.a];
   if (list.some(([i, n]) => scratched(i, n) || raceRes(i)?.void)) return ['Refund', b.a];
   let wait = false;
   for (const [j, [i, n, g]] of list.entries()) {
@@ -585,8 +579,7 @@ function totalWorth(uid) { return balance(uid) + pendingStake(uid); }
 function countdownText() {
   for (let i=0;i<fields.length;i++){
     if(locked(i)) continue;
-    const min=Math.max(1,Math.ceil((cutoff(i)-Date.now())/60000));
-    return 'R'+(i+1)+' locks in '+(min>=60?Math.floor(min/60)+'h ':'')+(min%60)+'m • '+lockTime(i);
+    return 'R'+(i+1)+' open • Post '+times[i]+' PM CT';
   }
   return fields.every((_,i)=>raceRes(i)?.f?.length||raceRes(i)?.void)?'All 8 races complete':'All picks locked • See Board';
 }
@@ -1060,7 +1053,6 @@ function customStake() {
 function fansForHorse(raceIdx, horseNum) {
   const names = new Set();
   for (const b of state.bets || []) {
-    if (b.ts && selections(b).some(([i])=>b.ts>=cutoff(i))) continue;
     if (selections(b).some(([i, n]) => i === raceIdx && n === horseNum)) {
       const pName = state.players[b.uid]?.name;
       if (pName) names.add(pName);
@@ -1125,7 +1117,7 @@ function races() {
     <p class="mini">${describe(b) || 'No selections yet'}</p>
     ${par ? legs.map(([i]) => `<button class="quiet" onclick="dropLeg(${i})">R${i + 1} ×</button>`).join(' ') : ''}
     ${stakePicker()}<p id="quote"></p><button class="primary" id="bet" onclick="submit()">Submit ticket</button></div>` : ''}
-    <small>Play money only • Fixed game odds. Check track screens for late changes. Picks close five minutes before scheduled post. Each parlay leg appears as its race locks.</small>`;
+    <small>Play money only • Fixed game odds. Check track screens for late changes. Picks stay open until the race is locked or finished.</small>`;
 }
 
 function quote() {
@@ -1256,7 +1248,7 @@ function roomPanel() {
   <div class="box">
     <h3>How to play</h3>
     <p>Each phone starts with $100 in fictional credits. Highest total bankroll after Race 8 wins. No real bets or payouts.</p>
-    <p>Choose a race, ticket type, horse and stake. For parlays, pick Win, Place or Show before tapping a horse in each race. Picks lock five minutes before scheduled post or on an early host lock. Cancel any ticket before its races lock.</p>
+    <p>Choose a race, ticket type, horse and stake. For parlays, pick Win, Place or Show before tapping a horse in each race. Picks stay open until the race is locked or finished. Cancel any ticket before its races lock.</p>
     <h3>Game payouts</h3>
     <p>At 6–1 a $2 win returns $14 including stake. Place uses half the profit odds and show uses a third. Exactas, trifectas and parlays multiply each pick’s return factor. Quinellas halve the exacta return. Rounded to cents.</p>
     <p>Official results are checked hourly starting at 12:55 PM CT. Phones refresh each minute. The host can post earlier in Results. Published results take priority. Scratched horses or void races refund the full ticket.</p>

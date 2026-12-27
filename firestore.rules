@@ -18,7 +18,7 @@ rules_version = '2';
 //   - a: int (required, whole dollars in cents: 100..500000, a % 100 == 0)
 //   - p: list of distinct ints 1..9 (required, size <= 3, empty for Parlay)
 //   - l: list of strictly increasing race-index strings '^[0-7]:[1-9]:(Win|Place|Show)$' (2..8 for Parlay, empty otherwise)
-//   - maxRace: int (required, 0..7; == i for non-Parlay, == last leg race index for Parlay)
+//   - maxRace: int (optional, 0..7; == i for non-Parlay, == last leg race index for Parlay)
 //   - createdAt: timestamp (required, == request.time)
 //
 // Access Matrix:
@@ -34,10 +34,10 @@ rules_version = '2';
 //   - update: authenticated owner only (playerId == request.auth.uid), immutable uid, v == prev + 1
 //   - delete: denied
 // - rooms/{roomId}/bets/{betId}:
-//   - get, list: ticket owner always; other room members ONLY once maxRace is locked (5-min cutoff reached or host locked/finished/voided, and not host-reopened) — keeps open bets and future parlay legs private
-//   - create: joined player setting uid == request.auth.uid, valid bet schema, all referenced races open (before 5-min cutoff or host-reopened, and not locked/voided/finished)
+//   - get, list: any authenticated caller in an existing valid roomId (all room bets shown live)
+//   - create: joined player setting uid == request.auth.uid, valid bet schema, all referenced races open (not locked, voided, or finished)
 //   - update: denied (tickets are immutable)
-//   - delete: ticket owner only (resource.data.uid == request.auth.uid) while all referenced races remain open (before 5-min cutoff or host-reopened)
+//   - delete: ticket owner only (resource.data.uid == request.auth.uid) while all referenced races remain open (not locked, voided, or finished)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -53,19 +53,11 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    // Dec 27, 2026 Fair Grounds scheduled post times start at 12:45 PM CT (18:45 UTC), every 30 min.
-    // Five-minute cutoff for Race idx (0..7) is 12:40 PM CT (18:40 UTC = 1120 min after 00:00 UTC) + idx * 30 min.
-    function raceCutoff(idx) {
-      return timestamp.date(2026, 12, 27) + duration.value(1120 + idx * 30, 'm');
-    }
-
     function isRaceOpenIdx(results, idx) {
-      return (!(string(idx) in results) && request.time < raceCutoff(idx))
-        || ((string(idx) in results)
-          && results[string(idx)].f.size() == 0
+      return !(string(idx) in results)
+        || (results[string(idx)].f.size() == 0
           && !results[string(idx)].void
-          && !results[string(idx)].lock
-          && (results[string(idx)].open || request.time < raceCutoff(idx)));
+          && !results[string(idx)].lock);
     }
 
     function isHorseNumAt(arr, idx) {
@@ -167,32 +159,6 @@ service cloud.firestore {
           && isParlayLegOpenAt(results, data.l, 5)
           && isParlayLegOpenAt(results, data.l, 6)
           && isParlayLegOpenAt(results, data.l, 7));
-    }
-
-    function isRaceIdxLocked(results, idx) {
-      return (idx == 0 && !isRaceOpenIdx(results, 0))
-        || (idx == 1 && !isRaceOpenIdx(results, 1))
-        || (idx == 2 && !isRaceOpenIdx(results, 2))
-        || (idx == 3 && !isRaceOpenIdx(results, 3))
-        || (idx == 4 && !isRaceOpenIdx(results, 4))
-        || (idx == 5 && !isRaceOpenIdx(results, 5))
-        || (idx == 6 && !isRaceOpenIdx(results, 6))
-        || (idx == 7 && !isRaceOpenIdx(results, 7));
-    }
-
-    function canReadLockedBet(results, data) {
-      return ('maxRace' in data && (
-          (data.maxRace == 0 && !isRaceOpenIdx(results, 0))
-          || (data.maxRace == 1 && !isRaceOpenIdx(results, 1))
-          || (data.maxRace == 2 && !isRaceOpenIdx(results, 2))
-          || (data.maxRace == 3 && !isRaceOpenIdx(results, 3))
-          || (data.maxRace == 4 && !isRaceOpenIdx(results, 4))
-          || (data.maxRace == 5 && !isRaceOpenIdx(results, 5))
-          || (data.maxRace == 6 && !isRaceOpenIdx(results, 6))
-          || (data.maxRace == 7 && !isRaceOpenIdx(results, 7))
-        ))
-        || (!('maxRace' in data) && data.g != 'Parlay' && isRaceIdxLocked(results, data.i))
-        || (!('maxRace' in data) && data.g == 'Parlay' && data.l.size() >= 2 && !isRaceOpenIdx(results, int(data.l[data.l.size() - 1][0:1])));
     }
 
     function isValidRoom(data) {
