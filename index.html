@@ -591,7 +591,7 @@ function setSyncStatus(mode, label) {
   const el = $('syncBadge');
   if (el) el.innerHTML = `<span class="dot ${pendingWrites > 0 ? 'sync' : syncState}"></span>${esc(pendingWrites > 0 ? 'Syncing…' : syncLabel)}`;
   const meta = $('statusMeta');
-  if (meta && state) meta.textContent = (host() ? 'Host' : 'Player') + ' · ' + Object.keys(state.players).length + ' in room';
+  if (meta && state) meta.textContent = (host() ? 'Host' : 'Player') + ' · ' + Object.keys(state.players).length + ' in room · ' + roomLabel();
 }
 
 function checkCelebration(prevResults, nextResults) {
@@ -767,6 +767,7 @@ async function createOrJoin(rawName) {
     loadRoom(creating);
   } catch (err) {
     handleFirestoreError(err, 'write', `rooms/${room}`);
+    room=params().get('room') || '';
     if (btn) { btn.disabled = false; btn.textContent = room ? 'Join game →' : 'Start a family game →'; }
     say('Could not connect — check reception and try again');
   }
@@ -1099,7 +1100,7 @@ function board() {
     }).join('') || '<small>No picks for Race ' + (focus + 1) + ' yet</small>'}</div>`;
   }).join('');
 
-  return '<h2>Club standings</h2><div class="box">' + (scoreboard || '<small>Waiting for players…</small>') + '</div><small>Ranked by total bankroll (cash + stakes in play). Updates live.</small><div class="spacer"></div><h3>Everyone’s picks</h3>' +
+  return '<h2>Club standings</h2>'+roomGuide(people.length)+'<div class="box">' + (scoreboard || '<small>Waiting for players…</small>') + '</div><small>Ranked by total bankroll (cash + stakes in play). Updates live.</small><div class="spacer"></div><h3>Everyone’s picks</h3>' +
     strip(focus, 'pickBoardRace') +
     (finishOrder.length ? '<p>Finish ' + finishOrder.map(num).join(' → ') + '</p>' : '') +
     picksByPlayer;
@@ -1151,7 +1152,7 @@ function results() {
 function roomPanel() {
   const inviteUrl = url();
   return `<div class="box">
-    <div class="between"><h3>Invite the family</h3><span class="pill">${Object.keys(state.players).length} joined</span></div>
+    <div class="between"><h3>Room · ${roomLabel()}</h3><span class="pill">${Object.keys(state.players).length} joined</span></div>
     <p class="small">Point any phone camera at this QR code, or tap Share Invite Link below. Everyone syncs live automatically—no sign-in needed.</p>
     <div class="qr-wrap">${qrSvg(inviteUrl)}<small style="margin-top:8px">Scan to join Rail Club</small></div>
     <button class="primary" onclick="shareInvite()">Share invite link</button>
@@ -1163,6 +1164,10 @@ function roomPanel() {
       <button style="flex:0 0 auto" type="submit">Save</button>
     </form>
     <button class="primary" style="margin-top:10px" onclick="showNames(true)">Suggest 3 racing names</button>
+  </div>
+  <div class="box">
+    <h3>Switch rooms</h3><p class="small">Tickets and balances stay in their original room. Save your current invite before switching.</p>
+    ${inviteForm()}
   </div>
   <div class="box">
     <h3>How to play</h3>
@@ -1182,23 +1187,49 @@ function watchFilm() {
   <small>Captions included • Fictional finish • Play money only</small>`;
 }
 
+function roomLabel(id=room){return id.slice(-6).toUpperCase()}
+function joinInvite(value){
+  const raw=value.trim();
+  let id=raw;
+  try{ id=new URLSearchParams(new URL(raw).hash.slice(1)).get('room')||'' }catch{}
+  if(!/^[a-f0-9]{16}$/i.test(id))return say('Paste the full invite link from the host’s Room tab');
+  if(id.toLowerCase()===room)return say('You’re already in this room');
+  location.hash='room='+id.toLowerCase();
+}
+function inviteForm(){
+  return `<form class="box" onsubmit="event.preventDefault();joinInvite($('inviteInput').value)">
+  <h3>Join an existing game</h3>
+  <p class="small">Scan the host’s QR code with your camera, open their invite link, or paste it here.</p>
+  <label for="inviteInput">Host’s invite link</label>
+  <input id="inviteInput" type="text" inputmode="url" autocapitalize="none" autocomplete="off" placeholder="Paste the full link" required>
+  <button type="submit" class="primary" style="margin-top:8px">Open invitation →</button></form>`;
+}
+function roomGuide(count){
+  return `<div class="box"><div class="between"><b>Room · ${roomLabel()}</b><small>${count} joined</small></div>
+  ${count===1?`<p class="small">Only you are here. Everyone should see the same six characters. If another phone says Host, open one host’s invite on the other phones. Tickets stay in their original room.</p>
+  <button class="primary" onclick="shareInvite()">Share this room</button>
+  <button class="quiet" style="width:100%;margin-top:8px" onclick="go(${host()?4:3})">Show QR or join another room</button>`:''}</div>`;
+}
 function welcome() {
-  const last = localStorage.getItem('rail27f-last');
+  const saved = localStorage.getItem('rail27f-last') || '';
+  const last = /^[a-f0-9]{16}$/.test(saved) ? saved : '';
   $('nav').hidden = true;
   $('nav').style.display = 'none';
-  $('app').innerHTML = `<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">Race notes • v3</span></div><h1>Rail Club</h1></header>${art}
+  $('app').innerHTML = `<header><div class="between"><span class="tag">New Orleans • Dec 27, 2026</span><span class="tag">Race notes • v5</span></div><h1>Rail Club</h1></header>${art}
   <div class="welcome">
     <div class="tag">Fair Grounds • 8 races • First post 12:45 PM CT</div>
     <h2>${room ? 'Join the family.' : 'A day at the races.'}</h2>
     <p>Start with $100 in play money. Pick your horses, follow live finishes, and see who tops the board.</p>
-    ${!room && last ? `<button class="primary" style="margin-bottom:10px" onclick="location.hash='room=${last}'">Resume my game</button>` : ''}
+    ${!room && last ? `<button class="primary" style="margin-bottom:10px" onclick="location.hash='room=${last}'">Resume room · ${roomLabel(last)}</button>` : ''}
+    ${room ? `<p class="pill">Joining room · ${roomLabel()}</p>` : inviteForm()+'<details class="box"><summary>Host a new game</summary><p class="small">Only one person should start a room. This creates a separate leaderboard.</p>'}
     <form class="box" onsubmit="event.preventDefault();showNames()">
       <label for="name">Your display name</label>
       <input id="name" required maxlength="20" autocomplete="given-name" placeholder="First name or nickname">
       <div class="spacer"></div>
-      <button id="joinBtn" class="primary">Pick a racing name →</button>
-      ${room ? `<button type="button" class="link-btn" style="width:100%;margin-top:8px" onclick="location.href=location.href.split('#')[0]">Or start a new family game</button>` : ''}
+      <button id="joinBtn" class="primary">${room ? "Pick a racing name to join" : "Pick a name to host"} →</button>
+      ${room ? `<button type="button" class="link-btn" style="width:100%;margin-top:8px" onclick="location.href=location.href.split('#')[0]">Back to all options</button>` : ''}
     </form>
+    ${room ? "" : "</details>"}
     <details class="box">
       <summary>Watch the family tutorial (5:03)</summary>
       <video playsinline controls preload="metadata" style="display:block;aspect-ratio:9/16;width:100%;max-height:420px;object-fit:contain;background:#074639;border-radius:12px;margin-top:10px" src="Rail-Club-Tutorial.mp4#t=0.1"></video>
@@ -1230,7 +1261,7 @@ function render() {
       <div class="right"><small class="name">${esc(me().name)} · Cash</small><div class="amount">${money(balance(state.self))}</div></div>
     </div>
     <div class="between" style="margin-top:6px">
-      <span id="statusMeta" style="font-size:12px">${host() ? 'Host' : 'Player'} · ${Object.keys(state.players).length} in room</span>
+      <span id="statusMeta" style="font-size:12px">${host() ? 'Host' : 'Player'} · ${Object.keys(state.players).length} in room · ${roomLabel()}</span>
       <span id="syncBadge" class="badge"><span class="dot ${pendingWrites > 0 ? 'sync' : syncState}"></span>${esc(pendingWrites > 0 ? 'Syncing…' : syncLabel)}</span>
     </div>
     <div id="countdown" class="countdown">${countdownText()}</div>
@@ -1296,7 +1327,7 @@ async function loadRoom(justCreated = false) {
 // Expose UI handlers for inline event attributes
 Object.assign(window, {
   $, go, choose, submit, cancel, post, selectRace, toggleFinish, toggleScratch,
-  createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, editChoice, countName, saveRacingName, refreshResults, setStake, customStake,
+  joinInvite, createOrJoin, renameSelf, shareInvite, showNames, dealNames, takeName, editChoice, countName, saveRacingName, refreshResults, setStake, customStake,
   pickRace: i => { r = i; picks = []; render(); },
   pickBoardRace: i => { boardRace = i; render(); },
   setGame: g => { game = g; picks = []; legs = []; render(); },
