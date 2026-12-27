@@ -1,0 +1,249 @@
+rules_version = '2';
+
+// Assumed Data Model (No-Login UI backed by silent Firebase Anonymous Auth):
+// - Collection rooms (ID: 16-char lowercase hex room token)
+//   - owner: string (required, immutable, == request.auth.uid on create)
+//   - rev: int (required, 0 on create, exact +1 on update, <= 100000)
+//   - results: map (required, keys subset of '0'..'7', each entry validated by isValidRaceResult)
+//   - updatedAt: timestamp (required, == request.time)
+// - Subcollection rooms/{roomId}/players (ID: player's request.auth.uid)
+//   - uid: string (required, immutable, == playerId == request.auth.uid)
+//   - name: string (required, 1..20 chars)
+//   - v: int (required, 1 on create, exact +1 on update, <= 100000)
+//   - updatedAt: timestamp (required, == request.time)
+// - Subcollection rooms/{roomId}/bets (ID: 16-char lowercase hex bet ID)
+//   - uid: string (required, immutable, == request.auth.uid)
+//   - i: int (required, 0..7)
+//   - g: string (required, one of Win/Place/Show/Exacta/Trifecta/Quinella/Parlay)
+//   - a: int (required, whole dollars in cents: 100..500000, a % 100 == 0)
+//   - p: list of ints 1..9 (required, size <= 3, empty for Parlay)
+//   - l: list of strings '^[0-7]:[1-9]:(Win|Place|Show)$' (required, 2..8 for Parlay, empty otherwise)
+//   - createdAt: timestamp (required, == request.time)
+//
+// Access Matrix:
+// - rooms/{roomId}:
+//   - get: any authenticated caller possessing the 16-hex-char roomId
+//   - list: denied (prevents room enumeration)
+//   - create: authenticated caller setting owner == request.auth.uid, rev == 0, results == {}
+//   - update: host only (resource.data.owner == request.auth.uid), immutable owner, rev == prev + 1
+//   - delete: denied
+// - rooms/{roomId}/players/{playerId}:
+//   - get, list: any authenticated caller in an existing valid roomId
+//   - create: authenticated owner only (playerId == request.auth.uid), v == 1
+//   - update: authenticated owner only (playerId == request.auth.uid), immutable uid, v == prev + 1
+//   - delete: denied
+// - rooms/{roomId}/bets/{betId}:
+//   - get, list: any authenticated caller in an existing valid roomId
+//   - create: joined player setting uid == request.auth.uid, valid bet schema, all referenced races open
+//   - update: denied (tickets are immutable)
+//   - delete: ticket owner only (resource.data.uid == request.auth.uid) while all referenced races remain open
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isValidHexId(val) {
+      return val is string && val.matches('^[a-f0-9]{16}$');
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isHorseNumAt(arr, idx) {
+      return idx >= arr.size() || (arr[idx] is int && arr[idx] >= 1 && arr[idx] <= 9);
+    }
+
+    function isValidHorseList3(arr) {
+      return arr is list
+        && isHorseNumAt(arr, 0)
+        && isHorseNumAt(arr, 1)
+        && isHorseNumAt(arr, 2);
+    }
+
+    function isValidHorseList9(arr) {
+      return arr is list
+        && arr.size() <= 9
+        && isHorseNumAt(arr, 0)
+        && isHorseNumAt(arr, 1)
+        && isHorseNumAt(arr, 2)
+        && isHorseNumAt(arr, 3)
+        && isHorseNumAt(arr, 4)
+        && isHorseNumAt(arr, 5)
+        && isHorseNumAt(arr, 6)
+        && isHorseNumAt(arr, 7)
+        && isHorseNumAt(arr, 8);
+    }
+
+    function isValidParlayLegAt(arr, idx) {
+      return idx >= arr.size()
+        || (arr[idx] is string && arr[idx].size() <= 10 && arr[idx].matches('^[0-7]:[1-9]:(Win|Place|Show)$'));
+    }
+
+    function isValidParlayList(arr) {
+      return arr is list
+        && arr.size() <= 8
+        && isValidParlayLegAt(arr, 0)
+        && isValidParlayLegAt(arr, 1)
+        && isValidParlayLegAt(arr, 2)
+        && isValidParlayLegAt(arr, 3)
+        && isValidParlayLegAt(arr, 4)
+        && isValidParlayLegAt(arr, 5)
+        && isValidParlayLegAt(arr, 6)
+        && isValidParlayLegAt(arr, 7);
+    }
+
+    function isValidRaceResult(r) {
+      return r is map
+        && r.keys().hasAll(['f', 's', 'void', 'lock', 'open'])
+        && r.keys().hasOnly(['f', 's', 'void', 'lock', 'open'])
+        && isValidHorseList3(r.f)
+        && (r.f.size() == 0 || r.f.size() == 3)
+        && isValidHorseList9(r.s)
+        && r.void is bool
+        && r.lock is bool
+        && r.open is bool;
+    }
+
+    function isValidRaceSlot(results, key) {
+      return !(key in results) || isValidRaceResult(results[key]);
+    }
+
+    function isValidResultsMap(results) {
+      return results is map
+        && results.size() <= 8
+        && results.keys().hasOnly(['0', '1', '2', '3', '4', '5', '6', '7'])
+        && isValidRaceSlot(results, '0')
+        && isValidRaceSlot(results, '1')
+        && isValidRaceSlot(results, '2')
+        && isValidRaceSlot(results, '3')
+        && isValidRaceSlot(results, '4')
+        && isValidRaceSlot(results, '5')
+        && isValidRaceSlot(results, '6')
+        && isValidRaceSlot(results, '7');
+    }
+
+    function isRaceOpen(results, key) {
+      return !(key in results)
+        || (results[key].f.size() == 0 && !results[key].void && !results[key].lock);
+    }
+
+    function isParlayLegOpenAt(results, legs, idx) {
+      return idx >= legs.size() || isRaceOpen(results, legs[idx][0:1]);
+    }
+
+    function areBetRacesOpen(results, data) {
+      return (data.g != 'Parlay' && isRaceOpen(results, string(data.i)))
+        || (data.g == 'Parlay'
+          && isParlayLegOpenAt(results, data.l, 0)
+          && isParlayLegOpenAt(results, data.l, 1)
+          && isParlayLegOpenAt(results, data.l, 2)
+          && isParlayLegOpenAt(results, data.l, 3)
+          && isParlayLegOpenAt(results, data.l, 4)
+          && isParlayLegOpenAt(results, data.l, 5)
+          && isParlayLegOpenAt(results, data.l, 6)
+          && isParlayLegOpenAt(results, data.l, 7));
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll(['owner', 'rev', 'results', 'updatedAt'])
+        && data.keys().hasOnly(['owner', 'rev', 'results', 'updatedAt'])
+        && data.owner is string && data.owner.size() >= 1 && data.owner.size() <= 128
+        && data.rev is int && data.rev >= 0 && data.rev <= 100000
+        && isValidResultsMap(data.results)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPlayer(data) {
+      return data.keys().hasAll(['uid', 'name', 'v', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'v', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 20
+        && data.v is int && data.v >= 1 && data.v <= 100000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBet(data) {
+      return data.keys().hasAll(['uid', 'i', 'g', 'a', 'p', 'l', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'i', 'g', 'a', 'p', 'l', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.i is int && data.i >= 0 && data.i <= 7
+        && data.g is string && data.g in ['Win', 'Place', 'Show', 'Exacta', 'Trifecta', 'Quinella', 'Parlay']
+        && data.a is int && data.a >= 100 && data.a <= 500000 && data.a % 100 == 0
+        && isValidHorseList3(data.p)
+        && isValidParlayList(data.l)
+        && (
+          (data.g == 'Parlay' && data.p.size() == 0 && data.l.size() >= 2 && data.l.size() <= 8)
+          || (data.g in ['Win', 'Place', 'Show'] && data.p.size() == 1 && data.l.size() == 0)
+          || (data.g in ['Exacta', 'Quinella'] && data.p.size() == 2 && data.l.size() == 0)
+          || (data.g == 'Trifecta' && data.p.size() == 3 && data.l.size() == 0)
+        )
+        && data.createdAt == request.time;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isAuthenticated() && isValidHexId(roomId);
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && isValidHexId(roomId)
+        && isValidRoom(request.resource.data)
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.rev == 0
+        && request.resource.data.results.size() == 0;
+      allow update: if isAuthenticated()
+        && isValidHexId(roomId)
+        && resource.data.owner == request.auth.uid
+        && isValidRoom(request.resource.data)
+        && areImmutableFieldsUnchanged(['owner'])
+        && request.resource.data.rev == resource.data.rev + 1;
+      allow delete: if false;
+
+      match /players/{playerId} {
+        allow get, list: if isAuthenticated()
+          && isValidHexId(roomId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+        allow create: if isAuthenticated()
+          && isValidHexId(roomId)
+          && playerId == request.auth.uid
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && isValidPlayer(request.resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.v == 1;
+        allow update: if isAuthenticated()
+          && isValidHexId(roomId)
+          && playerId == request.auth.uid
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && isValidPlayer(request.resource.data)
+          && areImmutableFieldsUnchanged(['uid'])
+          && request.resource.data.v == resource.data.v + 1;
+        allow delete: if false;
+      }
+
+      match /bets/{betId} {
+        allow get, list: if isAuthenticated()
+          && isValidHexId(roomId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+        allow create: if isAuthenticated()
+          && isValidHexId(roomId)
+          && isValidHexId(betId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && exists(/databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid))
+          && isValidBet(request.resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && areBetRacesOpen(get(/databases/$(database)/documents/rooms/$(roomId)).data.results, request.resource.data);
+        allow update: if false;
+        allow delete: if isAuthenticated()
+          && isValidHexId(roomId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && resource.data.uid == request.auth.uid
+          && areBetRacesOpen(get(/databases/$(database)/documents/rooms/$(roomId)).data.results, resource.data);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

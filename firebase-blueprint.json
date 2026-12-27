@@ -1,0 +1,109 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Family Room",
+      "description": "Shared Fair Grounds race-day room holding official race results, scratches, voids, and host lock overrides.",
+      "type": "object",
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Firebase Auth UID of the host browser that created the room (immutable).",
+          "maxLength": 128
+        },
+        "rev": {
+          "type": "integer",
+          "description": "Monotonically incrementing revision number (starts at 0, +1 per update)."
+        },
+        "results": {
+          "type": "object",
+          "description": "Map of race index ('0'-'7') to validated race result objects ({f, s, void, lock, open})."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp of last update."
+        }
+      },
+      "required": ["owner", "rev", "results", "updatedAt"]
+    },
+    "Player": {
+      "title": "Room Player",
+      "description": "A family member's display name within a room, keyed by their anonymous Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player (matches document ID, immutable).",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Player display name or nickname.",
+          "maxLength": 20
+        },
+        "v": {
+          "type": "integer",
+          "description": "Monotonically incrementing version number (starts at 1, +1 per update)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp of last update."
+        }
+      },
+      "required": ["uid", "name", "v", "updatedAt"]
+    },
+    "Bet": {
+      "title": "Play-Money Ticket",
+      "description": "An immutable play-money ticket placed by a player in a room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the ticket owner (immutable).",
+          "maxLength": 128
+        },
+        "i": {
+          "type": "integer",
+          "description": "Race index 0-7."
+        },
+        "g": {
+          "type": "string",
+          "description": "Ticket type: Win, Place, Show, Exacta, Trifecta, Quinella, or Parlay."
+        },
+        "a": {
+          "type": "integer",
+          "description": "Stake in cents (whole dollars, 100 to 500000)."
+        },
+        "p": {
+          "type": "array",
+          "description": "Selected horse numbers (max 3) for non-parlay bets."
+        },
+        "l": {
+          "type": "array",
+          "description": "Encoded parlay legs as 'raceIndex:horseNum:type' strings (max 8)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp when ticket was placed."
+        }
+      },
+      "required": ["uid", "i", "g", "a", "p", "l", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": "Room",
+      "description": "Shared family race-day room keyed by a 16-hex-character unguessable room code."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": "Player",
+      "description": "Per-player display name within a room, keyed by Firebase Auth UID."
+    },
+    "/rooms/{roomId}/bets/{betId}": {
+      "schema": "Bet",
+      "description": "Immutable play-money tickets placed by players within a room."
+    }
+  }
+}
